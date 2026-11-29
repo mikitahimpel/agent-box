@@ -21,7 +21,7 @@ Windows host: games · Agents off/on · WSL keepalive + hang watchdog · Wi-Fi w
 | `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks. |
 | `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill; its post-install adds other people's skills and `agent-device` |
 | `pp/` | every machine | Package: the `pp` wrapper, the Proton `pass-cli` dependency, and the SSH config that sends ssh to the Proton SSH agent |
-| `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: Rex agent workflow: `rex-agent`, `rex-task`, `conf.d/agents.lua`, the `rex-placement` skill. See [Rex on the Mac](#rex-on-the-mac). |
+| `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
 | `setup/` | every machine | Package without files: its post-install runs `setup.sh install` |
 
@@ -98,7 +98,7 @@ Pass options through the one-liner with `bash -s --`, e.g. `curl … | bash -s -
 | `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks |
 | `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill; its post-install adds other people's skills and `agent-device` |
 | `pp/` | every machine | Package: the `pp` wrapper, the Proton `pass-cli` dependency, and the SSH config that sends ssh to the Proton SSH agent |
-| `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: Rex agent workflow: `rex-agent`, `rex-task`, `conf.d/agents.lua`, the `rex-placement` skill. See [Rex on the Mac](#rex-on-the-mac). |
+| `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
 | `setup/` | every machine | Package without files: its post-install runs `setup.sh install` |
 
@@ -224,22 +224,22 @@ That asks for the Pi's password once, copies agent-box there, runs the host inst
 
 ## Rex on the Mac
 
-[Rex](https://www.superlogical.com/rex) is a native Mac terminal multiplexer. The `rex` package puts `agents.lua` in `~/.config/rex/conf.d/`, which the dotfiles `init.lua` loads, and `rex-agent` and `rex-task` in `~/.local/bin`. Each host also runs a Rex server, and the Mac adds it as a Rex host reached over SSH, so `rex -S pc new myproject` or the Rex app opens sessions on **pc** (see [Rex on hosts](#rex-on-hosts)). The agent workflow below (`rex-agent`, `rex-task`) still runs agents on the Mac only.
+[Rex](https://www.superlogical.com/rex) is a native Mac terminal multiplexer. Each host also runs a Rex server, and the Mac adds it as a Rex host reached over SSH, so `rex -S pc new myproject` or the Rex app opens sessions on **pc** (see [Rex on hosts](#rex-on-hosts)).
 
-Claude Code reports its state to Rex itself (Program Status Protocol), so tabs show a spinner while an agent works and the session picker marks agents that are blocked or done. The pieces on top:
+The layout: a session per project, a tab per task, and extra panes in a task's tab floating and minimized. The `rex` rule (in `rules/`) tells agents to work that way and how to start a task for another agent: `git worktree add`, then `rex window new` in the project's session.
+
+Everything else is Rex's own. Claude Code reports its state to Rex (Program Status Protocol), so tabs show a spinner while an agent works and **Activity** (`cmd+.`) lists the agents that are working, blocked or done. **Go to Anything** (`cmd+p`) finds an agent, **Float Pane** (`alt+cmd+enter`) and **Minimize Floating Window** (`alt+cmd+m`) handle helper panes, and Session Restore resumes Claude after a restart.
+
+The `rex` package adds what Rex doesn't have, in `~/.config/rex/conf.d/agents.lua` (loaded by the dotfiles `init.lua`):
 
 | Key | Does |
 |---|---|
-| `shift+cmd+n` | New task: worktree in `~/.worktrees/<repo>/<branch>`, Claude in its own session |
-| `shift+cmd+a` | Go to the agent that needs you: blocked first, then finished |
 | `shift+cmd+h` | Search agent history (`agent-history-rex`, else `agent-history browse`) |
 | `shift+cmd+u` | Token usage dashboard for the focused agent (`agent-tokens`) |
 
-All four are also in the command palette under **Agents**. A shortcut recorded in the app with **Change Shortcut…** overrides these.
+Both are also in the command palette under **Agents**. A shortcut recorded in the app with **Change Shortcut…** overrides these. Inside the Herdr app, `herdr-placement` (in the herdr-setup repo) applies instead.
 
-From a shell or an agent: `rex-agent list|get|read|prompt|send-keys|wait|focus|open` and `rex-task new|rm` (`--help` on each). The `rex-placement` skill uses them; inside the Herdr app, `herdr-placement` (in the herdr-setup repo, with the Herdr layout) applies instead.
-
-Turn on **Remote Control** in Rex's settings (Rex Server) so commands run from a terminal, like `rex-task` or a history resume, can switch the app to the new session. Keys work without it.
+Turn on **Remote Control** in Rex's settings (Rex Server) so a history resume can switch the app to the resumed session. Keys work without it.
 
 ### Rex on hosts
 

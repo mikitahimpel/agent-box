@@ -1,0 +1,30 @@
+## Rex
+In Rex a session is a project, a tab (`window` in the CLI) is one task, and a tab can hold
+several panes (`block`s). The user follows agents in Rex's Activity sidebar (`cmd+.`).
+- Never create a session for a task or for another agent, and never rename a session after a
+  task. When Rex's start-up note asks you to name the session, name your tab instead:
+  `rex window rename <task-label>`.
+- The project's session is labeled with the project's name, such as `ourio` or `stash`
+  (`rex ls`). Create it only when it is missing: `rex new <project> -c <checkout> --window <task>`.
+- To hand a task to a new agent, give it a worktree and a tab in the project's session:
+  ```sh
+  git -C <checkout> fetch -q origin
+  git -C <checkout> worktree add -b <branch> ~/.worktrees/<repo>/<branch> origin/HEAD
+  rex window new -s <project> <task-label> -c ~/.worktrees/<repo>/<branch> --focus=false \
+    --json -- claude "$(cat <prompt-file>)"
+  ```
+  Write the prompt file with a quoted heredoc (`<<'EOF'`). It states the goal, the scope, how
+  to validate and where to stop. If Claude asks whether to trust the folder of one of the
+  user's own repositories, answer with `rex send-key -s <project> -b <block> down enter`.
+- Helpers for your task (a dev server, logs, a second agent on the same worktree) go in a
+  floating pane in your tab, minimized, not in a new tab:
+  ```sh
+  rex api call -s "$REX_SESSION" session.new_layer '{"bounds":[0.1,0.1,0.8,0.8],"layout":
+    {"block":{"flavor":"com.superlogical.terminal.shell","label":"<label>",
+    "options":{"command":["<program>","<arg>"],"cwd":"<dir>"}}}}'
+  rex api call -s "$REX_SESSION" session.set_layer_state '{"layer_id":"<layer_id>","state":"minimized"}'
+  ```
+- To follow another agent: `rex block call -s <session> -b <block> program_status` gives its
+  state (working, blocked, done), `rex capture -s <session> -b <block> --trim` its screen, and
+  `rex send -s <session> -b <block> '<text>'` then `rex send-key ... enter` sends it a message.
+- On a host, add `-S <host>` (for example `rex -S pc ls`). A host's checkouts are on the host.
