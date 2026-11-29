@@ -15,6 +15,29 @@ if [[ "$(uname)" == Darwin ]]; then
   npx -y skills add callstack/agent-device -g -y -a claude-code -s agent-device ios-simulator
 fi
 npx -y skills add emilkowalski/skills -g -y -a claude-code -s "${emil[@]}"
+# The hook that stops edits to installed package copies (see ~/.claude/hooks/). Claude
+# Code reads hooks only from its settings file, so it is added there; the rest is kept.
+python3 - <<'PY'
+import json
+import os
+
+settings_path = os.path.expanduser("~/.claude/settings.json")
+command = "$HOME/.claude/hooks/package-copy-guard"
+entry = {"matcher": "Edit|Write|MultiEdit|NotebookEdit",
+         "hooks": [{"type": "command", "command": command, "timeout": 5}]}
+settings = {}
+if os.path.exists(settings_path):
+    with open(settings_path) as f:
+        settings = json.load(f)
+pre_tool_use = settings.setdefault("hooks", {}).setdefault("PreToolUse", [])
+commands = [h.get("command") for e in pre_tool_use for h in e.get("hooks", [])]
+if command not in commands:
+    pre_tool_use.append(entry)
+    with open(settings_path, "w") as f:
+        json.dump(settings, f, indent=2)
+        f.write("\n")
+    print("added package-copy-guard hook to " + settings_path)
+PY
 if command -v rex >/dev/null; then
   rex skill setup
 fi
