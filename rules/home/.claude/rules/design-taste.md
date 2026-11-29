@@ -8,3 +8,9 @@ Add a line each time the user corrects a design: `dotfiles edit ~/.claude/rules/
 - A control must look like a control: never a tappable value as plain text on the page
   background. On iOS 26+ draw it as a Liquid Glass button or capsule, like the app's other
   floating controls.
+- Warm brands too: no orange→amber gradients, gradient text, glowing borders or a "wallpaper"
+  glow behind mockups. They read as AI slop. Use flat colour, real texture and the product's
+  own shapes (on Warmbuild, the pixel squares).
+- Don't fake OS chrome in a mockup (a drawn Dock, icons): a window, the menu bar and a desktop
+  picture are enough to say "Mac".
+- Controls side by side share one radius (a field and its button).
