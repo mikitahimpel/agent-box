@@ -1,7 +1,10 @@
 ## Design taste
-Add a line here each time the user corrects a design.
+Add a line each time the user corrects a design: `dotfiles edit ~/.claude/rules/design-taste.md`.
 - No AI/SaaS palette: no purple or violet gradients, no cyan→navy→purple mesh.
 - Offer calm directions first: monochrome, one hue, warm or off-white.
 - Native apps use the platform's system font and controls unless the user asks otherwise.
 - For motion and interaction polish, use the skills `emil-design-eng`, `apple-design` and the
   animation skills.
+- A control must look like a control: never a tappable value as plain text on the page
+  background. On iOS 26+ draw it as a Liquid Glass button or capsule, like the app's other
+  floating controls.
