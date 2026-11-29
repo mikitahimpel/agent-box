@@ -90,13 +90,16 @@ else
   C_OK="" C_WARN="" C_ERR="" C_DIM="" C_OFF=""
 fi
 
-N_OK=0 N_MISSING=0 N_FIXED=0 N_FAILED=0
+N_OK=0 N_MISSING=0 N_FIXED=0 N_FAILED=0 N_WARN=0
 NOTES=""
 
 ok()      { N_OK=$((N_OK + 1));           printf '  %s✓%s %s\n' "$C_OK" "$C_OFF" "$1"; }
 missing() { N_MISSING=$((N_MISSING + 1)); printf '  %s○%s %s %s(missing)%s\n' "$C_WARN" "$C_OFF" "$1" "$C_DIM" "$C_OFF"; }
 fixed()   { N_FIXED=$((N_FIXED + 1));     printf '  %s✓%s %s %s(installed)%s\n' "$C_OK" "$C_OFF" "$1" "$C_DIM" "$C_OFF"; }
 failed()  { N_FAILED=$((N_FAILED + 1));   printf '  %s✗%s %s\n' "$C_ERR" "$C_OFF" "$1"; }
+# Something this run can't check and that doesn't make the setup incomplete: it is
+# printed and counted, but leaves the exit status alone.
+warn()    { N_WARN=$((N_WARN + 1));       printf '  %s!%s %s %s(%s)%s\n' "$C_WARN" "$C_OFF" "$1" "$C_DIM" "$2" "$C_OFF"; }
 info()    { printf '    %s%s%s\n' "$C_DIM" "$1" "$C_OFF"; }
 section() { printf '\n%s\n' "$1"; }
 note()    { NOTES="${NOTES}  • $1"$'\n'; }
@@ -1650,7 +1653,8 @@ if [ "$ROLE" = client ]; then
         step "Windows tasks on $CUR_WIN start (WSL keepalive, watchdogs)" check_win_tasks install_win_tasks \
           || show_win_problems
       else
-        missing "$CUR_WIN reachable over SSH (Windows side of a WSL host)"
+        # Windows may be asleep, rebooting or logged out while WSL keeps the host up.
+        warn "$CUR_WIN reachable over SSH (Windows side of a WSL host)" "not reachable now"
       fi
     done
   fi
@@ -1668,7 +1672,8 @@ if [ "$ROLE" = host ]; then
   note "Log in to Claude once on this machine: run 'claude'."
 fi
 
-printf '\n%d ok · %d installed · %d missing · %d failed\n' "$N_OK" "$N_FIXED" "$N_MISSING" "$N_FAILED"
+printf '\n%d ok · %d installed · %d missing · %d failed · %d warnings\n' \
+  "$N_OK" "$N_FIXED" "$N_MISSING" "$N_FAILED" "$N_WARN"
 if [ -n "$NOTES" ]; then printf '\nManual steps:\n%s' "$NOTES"; fi
 if [ "$MODE" = check ] && [ "$N_MISSING" -gt 0 ]; then
   printf '\nRun %sagent-box install%s (or ./setup.sh install) to fix missing items.\n' "$C_WARN" "$C_OFF"
