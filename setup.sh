@@ -154,11 +154,11 @@ block_matches() {
 
 # ---------------------------------------------------------------- packages
 
-# Files (rules, skills, pp, Rex scripts) are stow packages in this repo. The dotfiles
-# install links them on every machine, then runs this script for the machine state.
+# Files (rules, skills, pp, Rex scripts) come from this repo's home-manager module, which
+# the dotfiles flake turns on per machine. This script keeps only the machine state.
 check_pp() { [ -x "$BIN_DIR/pp" ]; }
 install_pp() {
-  info "pp comes from the pp package, which the dotfiles install links"
+  info "pp comes from the pp package: switch to the dotfiles flake (home-manager)"
   return 1
 }
 
@@ -551,13 +551,16 @@ check_autonomous() {
   [ -s "$CLAUDE_SETTINGS" ] || return 1
   [ "$(merged_claude_settings | jq -S .)" = "$(jq -S . "$CLAUDE_SETTINGS" 2>/dev/null)" ]
 }
+# settings.json may be a link into a dotfiles repo: write the file it points to and keep
+# the link, the way Claude Code itself does.
 install_autonomous() {
-  local tmp
+  local tmp target
   tmp="$(mktemp)"
   merged_claude_settings > "$tmp" || { rm -f "$tmp"; return 1; }
   mkdir -p "$CLAUDE_DIR"
-  [ -f "$CLAUDE_SETTINGS" ] && cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS.bak"
-  mv "$tmp" "$CLAUDE_SETTINGS"
+  target="$(resolve_path "$CLAUDE_SETTINGS")"
+  [ -f "$target" ] && cp "$target" "$CLAUDE_SETTINGS.bak"
+  mv "$tmp" "$target"
 }
 
 check_bwrap_works() { bwrap --ro-bind / / true >/dev/null 2>&1; }
@@ -620,7 +623,7 @@ install_github_ssh() {
   local pub
   # No local keys: a machine without the Proton SSH agent waits for it.
   if ! pub="$(github_pubkey)"; then
-    info "the key comes from the Proton SSH agent: install the dotfiles (they link pp),"
+    info "the key comes from the Proton SSH agent: switch to the dotfiles flake (it links pp),"
     info "then run agent-box install again"
     return 1
   fi
@@ -652,7 +655,8 @@ install_git_identity() {
     || git config --global user.email "$id+$login@users.noreply.github.com"
 }
 
-check_agent_box_cmd() { [ "$(readlink "$BIN_DIR/agent-box" 2>/dev/null)" = "$SCRIPT" ]; }
+# home-manager links the command through its own generation, so follow every link.
+check_agent_box_cmd() { [ "$(resolve_path "$BIN_DIR/agent-box")" = "$SCRIPT" ]; }
 install_agent_box_cmd() { mkdir -p "$BIN_DIR" && ln -sfn "$SCRIPT" "$BIN_DIR/agent-box"; }
 
 config_body() {
@@ -1408,15 +1412,16 @@ show_win_problems() { printf '%s\n' "$WIN_PROBLEMS" | while IFS= read -r l; do [
 
 # ---------------------------------------------------------------- add
 
-# `agent-box add`: copies this repo to a Linux machine over plain SSH (password
-# is fine, asked once), runs the host install there, then adds it to this
-# client's hosts. Afterwards the machine is reached over Tailscale by name.
+# `agent-box add`: copies this repo to ~/agent-box on a Linux machine over plain SSH
+# (password is fine, asked once), runs the host install there, then adds it to this
+# client's hosts. Afterwards the machine is reached over Tailscale by name. The copy
+# has no .git: here the repo is usually a read-only folder in /nix/store.
 add_host() {
   local addr="$1" name="$2" base remote_user remote_name entry h hosts=""
   [ "$ROLE" = client ] || die "run 'agent-box add' from a client"
   [ -n "$addr" ] || die "usage: agent-box add [user@]address [--host name]"
   need_tty || exit 1
-  base="$(basename "$REPO_DIR")"
+  base=agent-box
   mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
   set -- -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/agent-box-%C" -o ControlPersist=600 \
     -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10
@@ -1428,16 +1433,17 @@ add_host() {
 
   echo "Copying $base to $addr:~/$base"
   if [ "$PLATFORM" = mac ]; then
-    COPYFILE_DISABLE=1 tar --no-mac-metadata -C "$(dirname "$REPO_DIR")" -czf - "$base"
+    COPYFILE_DISABLE=1 tar --no-mac-metadata -C "$REPO_DIR" -czf - --exclude=.git .
   else
-    tar -C "$(dirname "$REPO_DIR")" -czf - "$base"
-  fi | ssh "$@" "$addr" "tar -xzf - -C ~ 2>/dev/null; test -d ~/$base/.git" \
+    tar -C "$REPO_DIR" -czf - --exclude=.git .
+  fi | ssh "$@" "$addr" "mkdir -p ~/$base && tar -xzf - -C ~/$base 2>/dev/null \
+      && chmod -R u+w ~/$base && test -x ~/$base/setup.sh" \
     || die "copying to $addr failed"
 
   echo "Setting up $addr as host '$name'"
   ssh -t "$@" "$addr" "~/$base/setup.sh install --role host --host $name" \
     || echo "Some host steps didn't finish; rerun 'agent-box install' on $name later."
-  echo "Then install the dotfiles on $name: they link the rules, pp and host packages."
+  echo "Then switch $name to the dotfiles flake: it links the rules, pp and host packages."
   ssh "$@" -O exit "$addr" 2>/dev/null
 
   entry="$remote_user@$name"
@@ -1608,7 +1614,7 @@ if have pass-cli && check_token && check_pp; then
 fi
 
 # After the secrets: git's SSH key comes from the Proton SSH agent. Until it works (a new
-# machine, before the dotfiles link pp), gh keeps cloning over HTTPS.
+# machine, before the dotfiles flake links pp), gh keeps cloning over HTTPS.
 section "GitHub"
 step "GitHub CLI (gh)"                    check_gh                  install_gh
 if have gh; then
