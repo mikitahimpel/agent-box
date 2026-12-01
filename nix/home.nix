@@ -75,21 +75,27 @@ in
       # there already or when there is no Node yet; a failure only warns.
       home.activation.agentBoxAgentDevice = lib.mkIf isDarwin
         (lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          export PATH="${userPath}"
-          if ! command -v npm >/dev/null; then
-            echo "agent-box: no npm from fnm yet; agent-device is installed on the next switch"
-          elif ! npm ls -g --depth 0 agent-device >/dev/null 2>&1; then
-            run npm install -g --silent agent-device \
-              || echo "agent-box: npm install -g agent-device failed"
-          fi
+          # A subshell, so this PATH doesn't leak into home-manager's later steps.
+          (
+            export PATH="${userPath}"
+            if ! command -v npm >/dev/null; then
+              echo "agent-box: no npm from fnm yet; agent-device is installed on the next switch"
+            elif ! npm ls -g --depth 0 agent-device >/dev/null 2>&1; then
+              run npm install -g --silent agent-device \
+                || echo "agent-box: npm install -g agent-device failed"
+            fi
+          )
         '');
 
       # Rex's own skill (~/.claude/skills/rex). Rex writes it; rerunning only refreshes it.
       home.activation.agentBoxRexSkill = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        export PATH="${userPath}"
-        if command -v rex >/dev/null; then
-          run rex skill setup || echo "agent-box: rex skill setup failed"
-        fi
+        # A subshell, so this PATH doesn't leak into home-manager's later steps.
+        (
+          export PATH="${userPath}"
+          if command -v rex >/dev/null; then
+            run rex skill setup || echo "agent-box: rex skill setup failed"
+          fi
+        )
       '';
     })
 
@@ -103,20 +109,23 @@ in
       # The tools the Rex keys open: herdr (for its agent-tokens plugin) and agent-history.
       # They update themselves, so each is installed only when missing.
       home.activation.agentBoxRexTools = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        export PATH="${userPath}"
-        install_unless_present() {
-          if ! command -v "$1" >/dev/null; then
-            echo "agent-box: installing $1"
-            curl -fsSL "$2" | sh || echo "agent-box: installing $1 failed"
+        # A subshell, so this PATH doesn't leak into home-manager's later steps.
+        (
+          export PATH="${userPath}"
+          install_unless_present() {
+            if ! command -v "$1" >/dev/null; then
+              echo "agent-box: installing $1"
+              curl -fsSL "$2" | sh || echo "agent-box: installing $1 failed"
+            fi
+          }
+          install_unless_present herdr https://herdr.dev/install.sh
+          install_unless_present agent-history \
+            https://raw.githubusercontent.com/mikitahimpel/wayback/main/install.sh
+          if ! command -v agent-tokens >/dev/null && command -v herdr >/dev/null; then
+            herdr plugin install mikitahimpel/herdr-agent-tokens \
+              || echo "agent-box: herdr plugin install agent-tokens failed"
           fi
-        }
-        install_unless_present herdr https://herdr.dev/install.sh
-        install_unless_present agent-history \
-          https://raw.githubusercontent.com/mikitahimpel/wayback/main/install.sh
-        if ! command -v agent-tokens >/dev/null && command -v herdr >/dev/null; then
-          herdr plugin install mikitahimpel/herdr-agent-tokens \
-            || echo "agent-box: herdr plugin install agent-tokens failed"
-        fi
+        )
       '';
     })
 
