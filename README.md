@@ -19,29 +19,38 @@ Windows host: games · Agents off/on · WSL keepalive + hang watchdog · Wi-Fi w
 |---|---|---|
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Safe to rerun. Installs itself as the `agent-box` command. |
 | `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks. |
-| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and the `package-copy-guard` hook that sends edits of installed package files to `dotfiles edit`; its post-install registers the hook and adds other people's skills and `agent-device` |
-| `pp/` | every machine | Package: the `pp` wrapper, the Proton `pass-cli` dependency, and the SSH config that sends ssh to the Proton SSH agent |
+| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) with the `agent-device` CLI |
+| `pp/` | every machine | Package: the `pp` wrapper and the SSH config that sends ssh to the Proton SSH agent; on a Mac `pass-cli` comes from the darwin module |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
-| `setup/` | every machine | Package without files: its post-install runs `setup.sh install` |
+| `setup/` | every machine | The network allowlist for autonomous mode; `setup.sh install` itself runs by hand (`agent-box install`) |
 
 ## Packages
 
-Files live in [stow](https://www.gnu.org/software/stow/) packages: a package is a folder whose
-`home/` mirrors `~`, with an optional `Brewfile` for its dependencies and an optional
-`post-install`. The [dotfiles](https://github.com/mikitahimpel/dotfiles) install links them
-on every machine from its package list (Mac: `rules pp rex setup`, pc: `rules pp host
-setup`), and updates them with `dotfiles update`. The `setup` package's post-install runs
-`setup.sh install`, which keeps only machine state: the Proton Pass token, Tailscale, hosts,
-the SSH agent, GitHub, and on hosts systemd and memory limits.
+A package is a folder whose `home/` mirrors `~`. The flake exports them as Nix modules, which
+the [dotfiles](https://github.com/mikitahimpel/dotfiles) flake imports and pins in its
+`flake.lock`:
+
+- `homeManagerModules.default`: options `agent-box.rules.enable`, `pp.enable`, `rex.enable`
+  and `host.enable` link each package's `home/` into `~` file by file (Mac: rules pp rex,
+  pc: rules pp host). `agent-box.command.enable` (on by default) links `agent-box` to
+  `setup.sh`. Activation does what the post-install scripts did: the `agent-device` npm
+  CLI, `rex skill setup`, and the herdr and agent-history installers, each only when missing.
+- `darwinModules.default`: `pass-cli` from Proton's tap, through nix-darwin's `homebrew`
+  and nix-homebrew.
+- Other people's skills are flake inputs (`emil-skills`, `agent-device`), so
+  `nix flake update` moves them like any other pin.
+
+`setup.sh install` keeps only machine state: the Proton Pass token, Tailscale, hosts, the SSH
+agent, GitHub, and on hosts systemd and memory limits. It asks for logins and tokens, so it
+runs by hand (`agent-box install`), never from activation.
+
+To change a rule or skill: a worktree of this repo, a PR, and after the merge
+`nix flake update agent-box` plus a switch in the dotfiles (see its README).
 
 ## Install
 
-Two steps on a new machine. First the command below: it downloads agent-box, works out what the machine is, and sets up the machine state, asking only for what it can't find out (logins, tokens, a name). Then the dotfiles, which link the packages and keep agent-box updated:
-
-```bash
-gh repo clone mikitahimpel/dotfiles ~/.dotfiles && ~/.dotfiles/install.sh pc   # or mac
-```
+Two steps on a new machine. First the command below: it downloads agent-box, works out what the machine is, and sets up the machine state, asking only for what it can't find out (logins, tokens, a name). Then the dotfiles flake, which links the packages and pins agent-box (see the dotfiles README for the switch command).
 
 **macOS, Linux, WSL, Raspberry Pi:**
 ```bash
@@ -96,11 +105,11 @@ Pass options through the one-liner with `bash -s --`, e.g. `curl … | bash -s -
 | `install.sh`, `install.ps1` | everywhere / Windows | The one-line installers above |
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Installs itself as the `agent-box` command. |
 | `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks |
-| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and the `package-copy-guard` hook that sends edits of installed package files to `dotfiles edit`; its post-install registers the hook and adds other people's skills and `agent-device` |
-| `pp/` | every machine | Package: the `pp` wrapper, the Proton `pass-cli` dependency, and the SSH config that sends ssh to the Proton SSH agent |
+| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) with the `agent-device` CLI |
+| `pp/` | every machine | Package: the `pp` wrapper and the SSH config that sends ssh to the Proton SSH agent; on a Mac `pass-cli` comes from the darwin module |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
-| `setup/` | every machine | Package without files: its post-install runs `setup.sh install` |
+| `setup/` | every machine | The network allowlist for autonomous mode; `setup.sh install` itself runs by hand (`agent-box install`) |
 
 ## The Windows PC in detail
 
@@ -183,7 +192,7 @@ Agents come back with **Agents on**, or by themselves the next time the PC is tu
   `agent-box-proton-ssh-agent`: ssh uses the key in this machine's vault (`Machine <name>`)
   through `~/.ssh/proton-agents.sock`, so the host keeps no private key on disk
 - the rules, skills, `pp` and `artifact-dir` come from the `rules`, `pp` and `host` packages,
-  which the dotfiles install links
+  which the dotfiles flake links through this repo's home-manager module
 
 On a client (the Mac) it sets up the same Claude, GitHub and Proton Pass parts (`pass-cli` from Proton's Homebrew tap, whose signed build keeps its Keychain access across upgrades), an always-on SSH agent with the SSH key in this machine's vault, `Machine <name>` (launchd `dev.agent-box.proton-ssh-agent`, socket `~/.ssh/proton-agents.sock`; point ssh at it with `IdentityAgent`), plus one `Host` entry per host in `~/.ssh/config` (and `<host>-win` for the Windows side of a WSL host) an hc machine per host, which the Herdr app shows, and a Rex host per host that runs a Rex server. A host must be on for the Mac to add it.
 
@@ -218,7 +227,7 @@ That asks for the Pi's password once, copies agent-box there, runs the host inst
 | Stop | `agent-box off` from the Mac (Windows shuts down within ~2 min), or a short press of the power button. `agent-box off pi` for the Pi. |
 | Restart | `agent-box restart` from the Mac (Windows restarts within ~2 min and comes back on its own). |
 | Open an app an agent started | `http://pc:<port>` in the Mac's browser. Agents on hosts are told to bind dev servers to `0.0.0.0` and give you this URL. |
-| Change rules or skills | Edit the package, merge, then `dotfiles update` on each machine (`ssh -t pc dotfiles update` from the Mac). |
+| Change rules or skills | Edit the package, merge, then `nix flake update agent-box` in the dotfiles and switch each machine. |
 | Game | **Agents off** on the PC's desktop first; **Agents on** (or the next power-on) brings them back. |
 | Updates | Use **Restart** now and then for a full, clean boot. |
 
@@ -230,7 +239,7 @@ The layout: a session per project, a tab per task, and extra panes in a task's t
 
 Everything else is Rex's own. Claude Code reports its state to Rex (Program Status Protocol), so tabs show a spinner while an agent works and **Activity** (`cmd+.`) lists the agents that are working, blocked or done. **Go to Anything** (`cmd+p`) finds an agent, **Float Pane** (`alt+cmd+enter`) and **Minimize Floating Window** (`alt+cmd+m`) handle helper panes, and Session Restore resumes Claude after a restart.
 
-The `rex` package adds what Rex doesn't have, in `~/.config/rex/conf.d/agents.lua` (loaded by the dotfiles `init.lua`):
+The `rex` package adds what Rex doesn't have, in `~/.config/rex/conf.d/agents.lua` (loaded by the dotfiles `init.lua`; its tools are installed on activation when missing):
 
 | Key | Does |
 |---|---|
@@ -261,7 +270,7 @@ hc and the Herdr app keep working beside it, so you can move over gradually. Rex
 - **Sandbox on:** Bash commands run inside Claude's sandbox (bubblewrap on Linux/WSL, built in on macOS) and need no approval.
 - **No escape:** commands can't fall back to running outside the sandbox, and Claude refuses to start if the sandbox is unavailable instead of silently running without it.
 - **Edits auto-approved:** file edits don't ask (`acceptEdits`).
-- **Network allowlist:** sandboxed commands may reach the hosts in [setup/allowed-domains.txt](setup/allowed-domains.txt) (GitHub, npm, PyPI, crates, Go, Proton) without asking. Any other host still prompts once, so add the ones you need to the file, merge, and run `dotfiles update`.
+- **Network allowlist:** sandboxed commands may reach the hosts in [setup/allowed-domains.txt](setup/allowed-domains.txt) (GitHub, npm, PyPI, crates, Go, Proton) without asking. Any other host still prompts once, so add the ones you need to the file, merge, update the dotfiles flake, and run `agent-box install`.
 
 `--autonomous off` stops managing these settings but doesn't remove them. Undo with `/sandbox` inside Claude or by restoring `settings.json.bak`.
 
