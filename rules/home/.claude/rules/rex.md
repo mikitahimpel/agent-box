@@ -2,10 +2,8 @@
 In Rex a session is a project, a tab (`window` in the CLI) is one task, and a tab can hold
 several panes (`block`s). The user follows agents in Rex's Activity sidebar (`cmd+.`).
 - Never create a session for a task or for another agent.
-- When Rex's start-up note asks you to name the session, the session gets the name of what all
-  its tabs share, the project, such as `ourio` or `stash`, never your task. Keep a label that
-  already names the project; rename only one that names a task or is a default. Your task's name
-  goes on your tab: `rex window rename <task-label>`.
+- Your task's name goes on your tab: `rex window rename <task-label>`. The session keeps the
+  project's name.
 - Before creating a project's session, look for it in `rex ls`. Create it only when it is
   missing: `rex new <project> -c <checkout> --window <task>`.
 - To hand a task to a new agent, open a tab in the project's session and let Claude Code make
