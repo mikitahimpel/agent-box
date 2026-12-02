@@ -1,5 +1,6 @@
 ## Design taste
-Add a line each time the user corrects a design: `dotfiles edit ~/.claude/rules/design-taste.md`.
+Add a line each time the user corrects a design: in a worktree of agent-box,
+`rules/home/.claude/rules/design-taste.md`, through a PR.
 - No AI/SaaS palette: no purple or violet gradients, no cyan→navy→purple mesh.
 - Offer calm directions first: monochrome, one hue, warm or off-white.
 - Native apps use the platform's system font and controls unless the user asks otherwise.
