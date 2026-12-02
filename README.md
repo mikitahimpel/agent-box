@@ -226,7 +226,7 @@ That asks for the Pi's password once, copies agent-box there, runs the host inst
 
 [Rex](https://www.superlogical.com/rex) is a native Mac terminal multiplexer. Each host also runs a Rex server, and the Mac adds it as a Rex host reached over SSH, so `rex -S pc new myproject` or the Rex app opens sessions on **pc** (see [Rex on hosts](#rex-on-hosts)).
 
-The layout: a session per project, a tab per task, and extra panes in a task's tab floating and minimized. The `rex` rule (in `rules/`) tells agents to work that way and how to start a task for another agent: `git worktree add`, then `rex window new` in the project's session.
+The layout: a session per project, a tab per task, and extra panes in a task's tab floating and minimized. The `rex` rule (in `rules/`) tells agents to work that way and how to start a task for another agent: `rex window new` in the project's session running `claude --worktree <task>`, so Claude Code makes the worktree in `<checkout>/.claude/worktrees/`. Every machine's global git ignore lists `.claude/worktrees/`.
 
 Everything else is Rex's own. Claude Code reports its state to Rex (Program Status Protocol), so tabs show a spinner while an agent works and **Activity** (`cmd+.`) lists the agents that are working, blocked or done. **Go to Anything** (`cmd+p`) finds an agent, **Float Pane** (`alt+cmd+enter`) and **Minimize Floating Window** (`alt+cmd+m`) handle helper panes, and Session Restore resumes Claude after a restart.
 

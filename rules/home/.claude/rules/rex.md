@@ -8,15 +8,19 @@ several panes (`block`s). The user follows agents in Rex's Activity sidebar (`cm
   goes on your tab: `rex window rename <task-label>`.
 - Before creating a project's session, look for it in `rex ls`. Create it only when it is
   missing: `rex new <project> -c <checkout> --window <task>`.
-- To hand a task to a new agent, give it a worktree and a tab in the project's session:
+- To hand a task to a new agent, open a tab in the project's session and let Claude Code make
+  the worktree. `--worktree` creates `<checkout>/.claude/worktrees/<task-label>` on a branch
+  `worktree-<task-label>` from `origin/HEAD`, and offers to remove it when the agent exits:
   ```sh
-  git -C <checkout> fetch -q origin
-  git -C <checkout> worktree add -b <branch> ~/.worktrees/<repo>/<branch> origin/HEAD
-  rex window new -s <project> <task-label> -c ~/.worktrees/<repo>/<branch> --focus=false \
-    --json -- claude "$(cat <prompt-file>)"
+  rex window new -s <project> <task-label> -c <checkout> --focus=false \
+    --json -- claude --worktree <task-label> "$(cat <prompt-file>)"
   ```
   Write the prompt file with a quoted heredoc (`<<'EOF'`). It states the goal, the scope, how
-  to validate and where to stop. If Claude asks whether to trust the folder of one of the
+  to validate and where to stop. Only use `git worktree add` yourself when the task must start
+  from a branch other than the default one.
+- A worktree folder holds the checkout and nothing else: build output stays where the tool
+  puts it, scratch files go in your scratchpad, and what the user should see goes in
+  `artifact-dir`. If Claude asks whether to trust the folder of one of the
   user's own repositories, answer with `rex send-key -s <project> -b <block> down enter`.
 - Helpers for your task (a dev server, logs, a second agent on the same worktree) go in a
   floating pane in your tab, minimized, not in a new tab:
