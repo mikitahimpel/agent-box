@@ -6,5 +6,8 @@
   Admin vault.
 - When a step needs the admin session, write the command out and ask the user to run it
   with `! PROTON_PASS_SESSION_DIR=~/.config/proton-pass-admin pass-cli ...`.
-- Admin SSH keys are loaded into the macOS ssh-agent with a confirm prompt (`admin-keys`).
-  Never approve, bypass or reload them on the user's behalf.
+- Admin SSH keys live in their own ssh-agent (`~/.ssh/admin-agent.sock`), not the macOS one
+  and not the Proton agent. The user loads them with `admin-keys`; every use asks for
+  confirmation and they expire after an hour. Hosts that need them (`router`, `coolify`) point
+  there in `~/.ssh/config.d/10-admin.conf`. Never approve, bypass or reload them on the user's
+  behalf.
