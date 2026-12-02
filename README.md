@@ -28,7 +28,7 @@ Windows host: games · Agents off/on · WSL keepalive + hang watchdog · Wi-Fi w
 ## Packages
 
 A package is a folder whose `home/` mirrors `~`. The flake exports them as Nix modules, which
-the [dotfiles](https://github.com/mikitahimpel/dotfiles) flake imports and pins in its
+the [fleet](https://github.com/mikitahimpel/fleet) flake imports and pins in its
 `flake.lock`:
 
 - `homeManagerModules.default`: options `agent-box.rules.enable`, `pp.enable`, `rex.enable`
@@ -46,11 +46,11 @@ agent, GitHub, and on hosts systemd and memory limits. It asks for logins and to
 runs by hand (`agent-box install`), never from activation.
 
 To change a rule or skill: a worktree of this repo, a PR, and after the merge
-`nix flake update agent-box` plus a switch in the dotfiles (see its README).
+`nix flake update agent-box` plus a switch in fleet (see its README).
 
 ## Install
 
-Two steps on a new machine. First the command below: it downloads agent-box, works out what the machine is, and sets up the machine state, asking only for what it can't find out (logins, tokens, a name). Then the dotfiles flake, which links the packages and pins agent-box (see the dotfiles README for the switch command).
+Two steps on a new machine. First the command below: it downloads agent-box, works out what the machine is, and sets up the machine state, asking only for what it can't find out (logins, tokens, a name). Then the fleet flake, which links the packages and pins agent-box (see the fleet README for the switch command).
 
 **macOS, Linux, WSL, Raspberry Pi:**
 ```bash
@@ -193,7 +193,7 @@ Agents come back with **Agents on**, or by themselves the next time the PC is tu
   for a previous agent to let go of the socket before taking it over): ssh uses the key in this machine's vault (`Machine <name>`)
   through `~/.ssh/proton-agents.sock`, so the host keeps no private key on disk
 - the rules, skills, `pp` and `artifact-dir` come from the `rules`, `pp` and `host` packages,
-  which the dotfiles flake links through this repo's home-manager module
+  which the fleet flake links through this repo's home-manager module
 
 On a client (the Mac) it sets up the same Claude, GitHub and Proton Pass parts (`pass-cli` from Proton's Homebrew tap, whose signed build keeps its Keychain access across upgrades), an always-on SSH agent with the SSH key in this machine's vault, `Machine <name>` (launchd `dev.agent-box.proton-ssh-agent`, socket `~/.ssh/proton-agents.sock`; point ssh at it with `IdentityAgent`), plus one `Host` entry per host in `~/.ssh/config` (and `<host>-win` for the Windows side of a WSL host) an hc machine per host, which the Herdr app shows, and a Rex host per host that runs a Rex server. A host must be on for the Mac to add it.
 
@@ -228,7 +228,7 @@ That asks for the Pi's password once, copies agent-box there, runs the host inst
 | Stop | `agent-box off` from the Mac (Windows shuts down within ~2 min), or a short press of the power button. `agent-box off pi` for the Pi. |
 | Restart | `agent-box restart` from the Mac (Windows restarts within ~2 min and comes back on its own). |
 | Open an app an agent started | `http://pc:<port>` in the Mac's browser. Agents on hosts are told to bind dev servers to `0.0.0.0` and give you this URL. |
-| Change rules or skills | Edit the package, merge, then `nix flake update agent-box` in the dotfiles and switch each machine. |
+| Change rules or skills | Edit the package, merge, then `nix flake update agent-box` in fleet and switch each machine. |
 | Game | **Agents off** on the PC's desktop first; **Agents on** (or the next power-on) brings them back. |
 | Updates | Use **Restart** now and then for a full, clean boot. |
 
@@ -240,7 +240,7 @@ The layout: a session per project, a tab per task, and extra panes in a task's t
 
 Everything else is Rex's own. Claude Code reports its state to Rex (Program Status Protocol), so tabs show a spinner while an agent works and **Activity** (`cmd+.`) lists the agents that are working, blocked or done. **Go to Anything** (`cmd+p`) finds an agent, **Float Pane** (`alt+cmd+enter`) and **Minimize Floating Window** (`alt+cmd+m`) handle helper panes, and Session Restore resumes Claude after a restart.
 
-The `rex` package adds what Rex doesn't have, in `~/.config/rex/conf.d/agents.lua` (loaded by the dotfiles `init.lua`; its tools are installed on activation when missing):
+The `rex` package adds what Rex doesn't have, in `~/.config/rex/conf.d/agents.lua` (loaded by fleet's `init.lua`; its tools are installed on activation when missing):
 
 | Key | Does |
 |---|---|
@@ -271,7 +271,7 @@ hc and the Herdr app keep working beside it, so you can move over gradually. Rex
 - **Sandbox on:** Bash commands run inside Claude's sandbox (bubblewrap on Linux/WSL, built in on macOS) and need no approval.
 - **No escape:** commands can't fall back to running outside the sandbox, and Claude refuses to start if the sandbox is unavailable instead of silently running without it.
 - **Edits auto-approved:** file edits don't ask (`acceptEdits`).
-- **Network allowlist:** sandboxed commands may reach the hosts in [setup/allowed-domains.txt](setup/allowed-domains.txt) (GitHub, npm, PyPI, crates, Go, Proton) without asking. Any other host still prompts once, so add the ones you need to the file, merge, update the dotfiles flake, and run `agent-box install`.
+- **Network allowlist:** sandboxed commands may reach the hosts in [setup/allowed-domains.txt](setup/allowed-domains.txt) (GitHub, npm, PyPI, crates, Go, Proton) without asking. Any other host still prompts once, so add the ones you need to the file, merge, update the fleet flake, and run `agent-box install`.
 
 `--autonomous off` stops managing these settings but doesn't remove them. Undo with `/sandbox` inside Claude or by restoring `settings.json.bak`.
 
@@ -280,7 +280,7 @@ hc and the Herdr app keep working beside it, so you can move over gradually. Rex
 Every machine pushes over SSH with its own key, kept in its Proton Pass vault `Machine <name>` and served by the Proton SSH agent (see Secrets). No machine keeps a private key on disk. A lost machine is cut off by revoking its Proton Pass agent and deleting its key under **GitHub → Settings → SSH keys** (titled after the vault). Each part is checked first and left alone if it already works:
 
 1. `gh` installed and logged in (`gh auth login`, browser or device code).
-2. `ssh -T git@github.com` authenticates through the agent. If it doesn't, the machine key's public half is uploaded with `gh ssh-key add` (needs the `admin:public_key` scope; `gh` asks for it once). On a new machine the agent arrives with the dotfiles, which link `pp`: until then this step waits, and gh clones over HTTPS.
+2. `ssh -T git@github.com` authenticates through the agent. If it doesn't, the machine key's public half is uploaded with `gh ssh-key add` (needs the `admin:public_key` scope; `gh` asks for it once). On a new machine the agent arrives with fleet, which link `pp`: until then this step waits, and gh clones over HTTPS.
 3. `gh` set to use SSH for git, once SSH works, so `gh repo clone` gives SSH remotes.
 4. `git config --global user.name` and `user.email`, only if unset: your GitHub name and your `…@users.noreply.github.com` address.
 5. The same machine key as a **signing** key on GitHub (`gh ssh-key add --type signing`, needs the `admin:ssh_signing_key` scope; `gh` asks for it once), so commits from this machine show as Verified.

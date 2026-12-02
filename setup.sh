@@ -155,10 +155,10 @@ block_matches() {
 # ---------------------------------------------------------------- packages
 
 # Files (rules, skills, pp, Rex scripts) come from this repo's home-manager module, which
-# the dotfiles flake turns on per machine. This script keeps only the machine state.
+# the fleet flake turns on per machine. This script keeps only the machine state.
 check_pp() { [ -x "$BIN_DIR/pp" ]; }
 install_pp() {
-  info "pp comes from the pp package: switch to the dotfiles flake (home-manager)"
+  info "pp comes from the pp package: switch to the fleet flake (home-manager)"
   return 1
 }
 
@@ -622,7 +622,7 @@ install_github_ssh() {
   local pub
   # No local keys: a machine without the Proton SSH agent waits for it.
   if ! pub="$(github_pubkey)"; then
-    info "the key comes from the Proton SSH agent: switch to the dotfiles flake (it links pp),"
+    info "the key comes from the Proton SSH agent: switch to the fleet flake (it links pp),"
     info "then run agent-box install again"
     return 1
   fi
@@ -709,7 +709,7 @@ write_allowed_signers() {
 install_git_signing() {
   github_pubkey >/dev/null || { info "needs the Proton SSH agent first"; return 1; }
   if [ ! -x "$GIT_SIGN_PROGRAM" ]; then
-    info "git-ssh-sign comes from the pp package: switch to the dotfiles flake"
+    info "git-ssh-sign comes from the pp package: switch to the fleet flake"
     return 1
   fi
   write_allowed_signers || return 1
@@ -1508,7 +1508,7 @@ add_host() {
   echo "Setting up $addr as host '$name'"
   ssh -t "$@" "$addr" "~/$base/setup.sh install --role host --host $name" \
     || echo "Some host steps didn't finish; rerun 'agent-box install' on $name later."
-  echo "Then switch $name to the dotfiles flake: it links the rules, pp and host packages."
+  echo "Then switch $name to the fleet flake: it links the rules, pp and host packages."
   ssh "$@" -O exit "$addr" 2>/dev/null
 
   entry="$remote_user@$name"
@@ -1679,7 +1679,7 @@ if have pass-cli && check_token && check_pp; then
 fi
 
 # After the secrets: git's SSH key comes from the Proton SSH agent. Until it works (a new
-# machine, before the dotfiles flake links pp), gh keeps cloning over HTTPS.
+# machine, before the fleet flake links pp), gh keeps cloning over HTTPS.
 section "GitHub"
 step "GitHub CLI (gh)"                    check_gh                  install_gh
 if have gh; then
