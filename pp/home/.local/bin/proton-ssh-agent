@@ -1,0 +1,43 @@
+#!/bin/sh
+# Runs this machine's Proton SSH agent on ~/.ssh/proton-agents.sock. Started by launchd on
+# the Mac and by systemd on Linux (agent-box setup.sh); usage: proton-ssh-agent <vault name>.
+#
+# On a restart the previous agent can still be shutting down. Removing its socket while it
+# listens leaves it serving a deleted file, and it may unlink the new agent's socket when it
+# exits. So the new agent waits until nothing answers on the socket, then removes the stale
+# file and starts.
+set -eu
+
+SOCKET="$HOME/.ssh/proton-agents.sock"
+# pp's agent stops within a few seconds. Past this, another agent is really running: exit,
+# and launchd or systemd tries again later.
+WAIT_SECONDS=30
+
+if [ $# -ne 1 ]; then
+  echo "usage: proton-ssh-agent <vault name>" >&2
+  exit 2
+fi
+vault="$1"
+
+# ssh-add -l exits 0 (keys listed) or 1 (no keys) when an agent answers, 2 when none does.
+agent_answers() {
+  status=0
+  SSH_AUTH_SOCK="$SOCKET" ssh-add -l >/dev/null 2>&1 || status=$?
+  [ "$status" -ne 2 ]
+}
+
+wait_for_old_agent() {
+  waited=0
+  while [ -S "$SOCKET" ] && agent_answers; do
+    if [ "$waited" -ge "$WAIT_SECONDS" ]; then
+      echo "proton-ssh-agent: an agent still answers on $SOCKET; not starting another" >&2
+      exit 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+wait_for_old_agent
+rm -f "$SOCKET"
+exec pp ssh-agent start --vault-name "$vault" --socket-path "$SOCKET"
