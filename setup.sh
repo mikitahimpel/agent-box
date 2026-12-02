@@ -425,11 +425,12 @@ install_machine_vault() {
   return 1
 }
 
-# Every machine: an always-on SSH agent with the SSH key in this machine's vault,
-# started through pp so it logs the shared session back in when it expires. The pp
-# package's ssh config points ssh at it (`IdentityAgent ~/.ssh/proton-agents.sock`),
-# so no machine keeps a private key on disk, and each machine has a key of its own. A launchd agent on the Mac, a systemd
-# user service on Linux.
+# Every machine: an always-on SSH agent with the SSH key in this machine's vault, started
+# through pp so it logs the shared session back in when it expires. The pp package's
+# proton-ssh-agent starts it once an old agent has let go of the socket, and its ssh config
+# points ssh at it (`IdentityAgent ~/.ssh/proton-agents.sock`), so no machine keeps a
+# private key on disk, and each machine has a key of its own. A launchd agent on the Mac, a
+# systemd user service on Linux.
 SSH_AGENT_LABEL="dev.agent-box.proton-ssh-agent"
 SSH_AGENT_PLIST="$HOME/Library/LaunchAgents/$SSH_AGENT_LABEL.plist"
 SSH_AGENT_SOCKET="$HOME/.ssh/proton-agents.sock"
@@ -445,9 +446,8 @@ ssh_agent_plist() {
   <string>$SSH_AGENT_LABEL</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/bin/sh</string>
-    <string>-c</string>
-    <string>rm -f "$SSH_AGENT_SOCKET"; exec "$BIN_DIR/pp" ssh-agent start --vault-name "$MACHINE_VAULT" --socket-path "$SSH_AGENT_SOCKET"</string>
+    <string>$BIN_DIR/proton-ssh-agent</string>
+    <string>$MACHINE_VAULT</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -492,8 +492,7 @@ Description=SSH agent for the $MACHINE_VAULT keys (Proton Pass)
 [Service]
 Environment=PATH=$BIN_DIR:/usr/local/bin:/usr/bin:/bin
 Environment="PROTON_PASS_AGENT_REASON=SSH agent for $MACHINE_VAULT keys"
-ExecStartPre=/bin/rm -f $SSH_AGENT_SOCKET
-ExecStart=$BIN_DIR/pp ssh-agent start --vault-name "$MACHINE_VAULT" --socket-path $SSH_AGENT_SOCKET
+ExecStart=$BIN_DIR/proton-ssh-agent "$MACHINE_VAULT"
 Restart=always
 RestartSec=30
 
@@ -653,6 +652,72 @@ install_git_identity() {
   [ -n "$(git config --global user.name)" ] || git config --global user.name "$name"
   [ -n "$(git config --global user.email)" ] \
     || git config --global user.email "$id+$login@users.noreply.github.com"
+}
+
+# ---------------------------------------------------------------- commit signing
+
+# git signs commits with this machine's key from the Proton SSH agent, through the pp
+# package's git-ssh-sign, so GitHub shows them as Verified and each machine signs with its
+# own key. allowed_signers lists every key of the account, for `git log --show-signature`.
+MACHINE_PUB="$HOME/.ssh/pub/machine.pub"
+GIT_SIGN_PROGRAM="$BIN_DIR/git-ssh-sign"
+ALLOWED_SIGNERS="$HOME/.config/git/allowed_signers"
+
+key_of() { cut -d' ' -f1,2 "$1"; }
+github_signing_keys() {
+  local login
+  login="$(gh api user --jq .login 2>/dev/null)" || return 1
+  gh api "users/$login/ssh_signing_keys" --jq '.[].key' 2>/dev/null
+}
+
+check_github_signing_key() {
+  [ -s "$MACHINE_PUB" ] || return 1
+  github_signing_keys | grep -xF "$(key_of "$MACHINE_PUB")" >/dev/null
+}
+install_github_signing_key() {
+  have gh && check_gh_auth || { info "needs gh logged in to GitHub first"; return 1; }
+  local pub
+  pub="$(github_pubkey)" || { info "needs the Proton SSH agent first"; return 1; }
+  if ! gh api user/ssh_signing_keys >/dev/null 2>&1; then
+    need_tty || return 1
+    info "gh needs permission to add SSH signing keys to your account"
+    info "if no browser opens, go to https://github.com/login/device on any device and enter the code"
+    gh auth refresh -h github.com -s admin:ssh_signing_key || return 1
+  fi
+  gh ssh-key add "$pub" --type signing --title "${MACHINE_VAULT:-agent-box $(hostname)}"
+}
+
+git_global() { git config --global --get "$1" 2>/dev/null; }
+check_git_signing() {
+  [ "$(git_global gpg.format)" = ssh ] &&
+    [ "$(git_global user.signingkey)" = "$MACHINE_PUB" ] &&
+    [ "$(git_global gpg.ssh.program)" = "$GIT_SIGN_PROGRAM" ] &&
+    [ "$(git_global gpg.ssh.allowedSignersFile)" = "$ALLOWED_SIGNERS" ] &&
+    [ "$(git_global commit.gpgsign)" = true ] &&
+    [ -s "$MACHINE_PUB" ] &&
+    grep -qF "$(key_of "$MACHINE_PUB")" "$ALLOWED_SIGNERS" 2>/dev/null
+}
+# Principal "*": any of these keys is a good signature, whatever the commit's email.
+write_allowed_signers() {
+  local tmp
+  mkdir -p "$(dirname "$ALLOWED_SIGNERS")" || return 1
+  tmp="$(mktemp)" || return 1
+  { key_of "$MACHINE_PUB"; github_signing_keys; } | sort -u \
+    | sed 's/^/* namespaces="git" /' > "$tmp" || return 1
+  mv "$tmp" "$ALLOWED_SIGNERS"
+}
+install_git_signing() {
+  github_pubkey >/dev/null || { info "needs the Proton SSH agent first"; return 1; }
+  if [ ! -x "$GIT_SIGN_PROGRAM" ]; then
+    info "git-ssh-sign comes from the pp package: switch to the dotfiles flake"
+    return 1
+  fi
+  write_allowed_signers || return 1
+  git config --global gpg.format ssh &&
+    git config --global user.signingkey "$MACHINE_PUB" &&
+    git config --global gpg.ssh.program "$GIT_SIGN_PROGRAM" &&
+    git config --global gpg.ssh.allowedSignersFile "$ALLOWED_SIGNERS" &&
+    git config --global commit.gpgsign true
 }
 
 # home-manager links the command through its own generation, so follow every link.
@@ -1625,6 +1690,10 @@ if have gh && check_github_ssh; then
   step "gh uses SSH for git"              check_gh_protocol         install_gh_protocol
 fi
 step "git name and email"                 check_git_identity        install_git_identity
+if have gh && check_github_ssh; then
+  step "this machine's key signs on GitHub" check_github_signing_key  install_github_signing_key
+  step "git signs commits with this machine's key" check_git_signing install_git_signing
+fi
 
 if [ "$ROLE" = client ]; then
   section "Hosts"

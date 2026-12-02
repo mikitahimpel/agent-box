@@ -189,7 +189,8 @@ Agents come back with **Agents on**, or by themselves the next time the PC is tu
 - GitHub: `gh`, git over SSH, and your git name and email
 - Proton Pass CLI and this machine's Proton Pass token (asked once)
 - the same always-on SSH agent as on the Mac, as the systemd user service
-  `agent-box-proton-ssh-agent`: ssh uses the key in this machine's vault (`Machine <name>`)
+  `agent-box-proton-ssh-agent` (started by the pp package's `proton-ssh-agent`, which waits
+  for a previous agent to let go of the socket before taking it over): ssh uses the key in this machine's vault (`Machine <name>`)
   through `~/.ssh/proton-agents.sock`, so the host keeps no private key on disk
 - the rules, skills, `pp` and `artifact-dir` come from the `rules`, `pp` and `host` packages,
   which the dotfiles flake links through this repo's home-manager module
@@ -282,6 +283,8 @@ Every machine pushes over SSH with its own key, kept in its Proton Pass vault `M
 2. `ssh -T git@github.com` authenticates through the agent. If it doesn't, the machine key's public half is uploaded with `gh ssh-key add` (needs the `admin:public_key` scope; `gh` asks for it once). On a new machine the agent arrives with the dotfiles, which link `pp`: until then this step waits, and gh clones over HTTPS.
 3. `gh` set to use SSH for git, once SSH works, so `gh repo clone` gives SSH remotes.
 4. `git config --global user.name` and `user.email`, only if unset: your GitHub name and your `…@users.noreply.github.com` address.
+5. The same machine key as a **signing** key on GitHub (`gh ssh-key add --type signing`, needs the `admin:ssh_signing_key` scope; `gh` asks for it once), so commits from this machine show as Verified.
+6. git signs every commit with it: `gpg.format ssh`, `user.signingkey ~/.ssh/pub/machine.pub`, `commit.gpgsign true`, and `gpg.ssh.program` set to the pp package's `git-ssh-sign`, which runs `ssh-keygen` against the Proton SSH agent (the shell's own agent doesn't have the key). `~/.config/git/allowed_signers` lists the account's signing keys, so `git log --show-signature` checks commits from every machine. When the Proton SSH agent is down, commits fail until it is back.
 
 The keys have no passphrase so agents can push with nobody at the keyboard. They are deliberately not kept in Proton Pass: the stored agent token would unlock them just as easily, and a per-machine key is quicker to revoke than a shared one.
 
