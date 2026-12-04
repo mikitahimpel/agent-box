@@ -5,7 +5,7 @@
 #
 # The first step on a new machine: clones agent-box into ~/.local/share/packages/agent-box
 # and runs `setup.sh install` for the machine state (GitHub login, Proton Pass token,
-# Tailscale). Then switch to the dotfiles flake, which links the packages and pins agent-box
+# Tailscale). Then switch to the fleet flake, which links the packages and pins agent-box
 # from then on; the clone can be deleted after that. Safe to rerun: on a machine that has
 # agent-box already, it runs `agent-box install`. Arguments after `bash -s --` are passed
 # on to setup.sh.
