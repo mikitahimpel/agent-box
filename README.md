@@ -20,7 +20,6 @@ Windows host: games · Agents off/on · WSL keepalive + hang watchdog · Wi-Fi w
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Safe to rerun. Installs itself as the `agent-box` command. |
 | `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks. |
 | `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) with the `agent-device` CLI |
-| `pp/` | every machine | Package: the `pp` wrapper and the SSH config that sends ssh to the Proton SSH agent; on a Mac `pass-cli` comes from the darwin module |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
 | `setup/` | every machine | The network allowlist for autonomous mode; `setup.sh install` itself runs by hand (`agent-box install`) |
@@ -31,18 +30,21 @@ A package is a folder whose `home/` mirrors `~`. The flake exports them as Nix m
 the [fleet](https://github.com/mikitahimpel/fleet) flake imports and pins in its
 `flake.lock`:
 
-- `homeManagerModules.default`: options `agent-box.rules.enable`, `pp.enable`, `rex.enable`
-  and `host.enable` link each package's `home/` into `~` file by file (Mac: rules pp rex,
-  pc: rules pp host). `agent-box.command.enable` (on by default) links `agent-box` to
+- `homeManagerModules.default`: options `agent-box.rules.enable`, `rex.enable` and
+  `host.enable` link each package's `home/` into `~` file by file (Mac: rules rex, pc: rules
+  host). `agent-box.command.enable` (on by default) links `agent-box` to
   `setup.sh`. Activation does what the post-install scripts did: the `agent-device` npm
   CLI, `rex skill setup`, and the herdr and agent-history installers, each only when missing.
-- `darwinModules.default`: `pass-cli` from Proton's tap, through nix-darwin's `homebrew`
-  and nix-homebrew.
 - Other people's skills are flake inputs (`emil-skills`, `agent-device`), so
   `nix flake update` moves them like any other pin.
 
-`setup.sh install` keeps only machine state: the Proton Pass token, Tailscale, hosts, the SSH
-agent, GitHub, and on hosts systemd and memory limits. It asks for logins and tokens, so it
+`pp`, the Proton SSH agent, `pass-cli` on the Mac, the Proton Pass token and the machine key
+on GitHub belong to the [pp](https://github.com/mikitahimpel/pp) flake, which fleet also
+takes as an input.
+
+`setup.sh install` keeps only machine state: Tailscale, hosts, the GitHub login, and on hosts
+systemd and memory limits. It runs `pp setup` for the token and the GitHub keys (see
+[Secrets](#secrets-one-proton-pass-token-per-machine)). It asks for logins and tokens, so it
 runs by hand (`agent-box install`), never from activation.
 
 To change a rule or skill: a worktree of this repo, a PR, and after the merge
@@ -106,7 +108,6 @@ Pass options through the one-liner with `bash -s --`, e.g. `curl … | bash -s -
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Installs itself as the `agent-box` command. |
 | `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks |
 | `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) with the `agent-device` CLI |
-| `pp/` | every machine | Package: the `pp` wrapper and the SSH config that sends ssh to the Proton SSH agent; on a Mac `pass-cli` comes from the darwin module |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
 | `setup/` | every machine | The network allowlist for autonomous mode; `setup.sh install` itself runs by hand (`agent-box install`) |
@@ -187,15 +188,14 @@ Agents come back with **Agents on**, or by themselves the next time the PC is tu
 - a watchdog for those runners: every minute, the steps of a pull-request job older than 30 minutes are stopped, so the job fails instead of holding a runner for hours. Deploys and manual runs are never stopped (`journalctl -t agent-box-runner-watchdog`).
 - Claude Code and the sandbox dependencies (`bubblewrap`, `socat`)
 - GitHub: `gh`, git over SSH, and your git name and email
-- Proton Pass CLI and this machine's Proton Pass token (asked once)
-- the same always-on SSH agent as on the Mac, as the systemd user service
-  `agent-box-proton-ssh-agent` (started by the pp package's `proton-ssh-agent`, which waits
-  for a previous agent to let go of the socket before taking it over): ssh uses the key in this machine's vault (`Machine <name>`)
-  through `~/.ssh/proton-agents.sock`, so the host keeps no private key on disk
-- the rules, skills, `pp` and `artifact-dir` come from the `rules`, `pp` and `host` packages,
-  which the fleet flake links through this repo's home-manager module
+- Proton Pass CLI, then `pp setup`: this machine's Proton Pass token (asked once) and its key
+  on GitHub
+- the rules, skills and `artifact-dir` come from the `rules` and `host` packages, which the
+  fleet flake links through this repo's home-manager module; `pp` and the always-on Proton SSH
+  agent (ssh uses the key in this machine's vault, `Machine <name>`, so the host keeps no
+  private key on disk) come from the pp flake
 
-On a client (the Mac) it sets up the same Claude, GitHub and Proton Pass parts (`pass-cli` from Proton's Homebrew tap, whose signed build keeps its Keychain access across upgrades), an always-on SSH agent with the SSH key in this machine's vault, `Machine <name>` (launchd `dev.agent-box.proton-ssh-agent`, socket `~/.ssh/proton-agents.sock`; point ssh at it with `IdentityAgent`), plus one `Host` entry per host in `~/.ssh/config` (and `<host>-win` for the Windows side of a WSL host) an hc machine per host, which the Herdr app shows, and a Rex host per host that runs a Rex server. A host must be on for the Mac to add it.
+On a client (the Mac) it sets up the same Claude, GitHub and Proton Pass parts (`pass-cli` and the SSH agent come from the pp flake), plus one `Host` entry per host in `~/.ssh/config` (and `<host>-win` for the Windows side of a WSL host) an hc machine per host, which the Herdr app shows, and a Rex host per host that runs a Rex server. A host must be on for the Mac to add it.
 
 ## Tailscale admin console (once)
 - **Machines → each host → Disable key expiry**
@@ -277,48 +277,36 @@ hc and the Herdr app keep working beside it, so you can move over gradually. Rex
 
 ## GitHub
 
-Every machine pushes over SSH with its own key, kept in its Proton Pass vault `Machine <name>` and served by the Proton SSH agent (see Secrets). No machine keeps a private key on disk. A lost machine is cut off by revoking its Proton Pass agent and deleting its key under **GitHub → Settings → SSH keys** (titled after the vault). Each part is checked first and left alone if it already works:
+Every machine pushes over SSH with its own key, kept in its Proton Pass vault `Machine <name>`
+and served by the Proton SSH agent of the [pp](https://github.com/mikitahimpel/pp) flake. No
+machine keeps a private key on disk. Each part is checked first and left alone if it already
+works:
 
 1. `gh` installed and logged in (`gh auth login`, browser or device code).
-2. `ssh -T git@github.com` authenticates through the agent. If it doesn't, the machine key's public half is uploaded with `gh ssh-key add` (needs the `admin:public_key` scope; `gh` asks for it once). On a new machine the agent arrives with fleet, which link `pp`: until then this step waits, and gh clones over HTTPS.
+2. `pp setup` puts the machine key on GitHub for SSH and as a signing key, and writes
+   `~/.config/git/allowed_signers` (see the pp README). On a new machine the agent arrives with
+   fleet, which brings pp: until then this step waits, and gh clones over HTTPS.
 3. `gh` set to use SSH for git, once SSH works, so `gh repo clone` gives SSH remotes.
-4. `git config --global user.name` and `user.email`, only if unset: your GitHub name and your `…@users.noreply.github.com` address.
-5. The same machine key as a **signing** key on GitHub (`gh ssh-key add --type signing`, needs the `admin:ssh_signing_key` scope; `gh` asks for it once), so commits from this machine show as Verified.
-6. git signs every commit with it: `gpg.format ssh`, `user.signingkey ~/.ssh/pub/machine.pub`, `commit.gpgsign true`, and `gpg.ssh.program` set to the pp package's `git-ssh-sign`, which runs `ssh-keygen` against the Proton SSH agent (the shell's own agent doesn't have the key). `~/.config/git/allowed_signers` lists the account's signing keys, so `git log --show-signature` checks commits from every machine. When the Proton SSH agent is down, commits fail until it is back.
+4. `git config --global user.name` and `user.email`, only if unset: your GitHub name and your
+   `…@users.noreply.github.com` address.
 
-The keys have no passphrase so agents can push with nobody at the keyboard. They are deliberately not kept in Proton Pass: the stored agent token would unlock them just as easily, and a per-machine key is quicker to revoke than a shared one.
+git's signing settings come from pp's `pp.gitSigning`, included from git's global config
+(fleet does that per machine).
 
 ## Secrets: one Proton Pass token per machine
 
-Each machine has exactly one Proton Pass login, shared by `pp` (agent-box) and every project tool that reads secrets (for example memoxia's `memoxia-secrets`):
+Each machine has exactly one Proton Pass login, shared by `pp` and every project tool that
+reads secrets (for example memoxia's `memoxia-secrets`): one scoped token per machine, and
+pass-cli's default session. `pp`, the token, which vaults it covers and how to replace it are
+in the [pp README](https://github.com/mikitahimpel/pp#the-token). `agent-box install` runs
+`pp setup`, passing `--vault`, `--token-vaults` and, on a host, `--no-release-vaults` for the
+hint it prints when it asks for the token.
 
-- **One token per machine:** a scoped personal access token that sees only the vaults that machine needs, is read-only by default, and logs every read with a reason.
-- **One session:** pass-cli's default session directory. Nothing sets `PROTON_PASS_SESSION_DIR`; if you export it yourself, it is respected.
-- **One local key (Linux, WSL):** pass-cli encrypts its session with a local key. By default it keeps that key in the kernel keyring, which is separate for every login session, so hc terminals and SSH logins would fight over the one session (`file is not a database`). agent-box sets `PROTON_PASS_KEY_PROVIDER=fs` in the login profile and in `pp`, so pass-cli keeps the key in a file instead. macOS keeps the Keychain.
-
-| | Session (pass-cli default) | Token |
-|---|---|---|
-| macOS | `~/Library/Application Support/proton-pass-cli` | Keychain, service `proton-pass-token`, account `default` |
-| Linux, WSL | `${XDG_DATA_HOME:-~/.local/share}/proton-pass-cli` | libsecret (`secret-tool`, `service=proton-pass-token account=default`) when it works, else `${XDG_CONFIG_HOME:-~/.config}/proton-pass/token` (mode 600, folder 700) |
-
-Which vaults the token covers depends on the machine:
-
-| Machine | Vaults |
-|---|---|
-| Your Mac (client) | `Agents`, its own `Machine <name>` vault, and your project vaults, release vaults included (e.g. `Memoxia`, `Memoxia Release`) |
-| A host (the PC, a Pi) | `Agents`, its own `Machine <name>` vault, and your project dev vaults (e.g. `Memoxia`), **never** release vaults |
-| An external contributor | only the project's vault (e.g. `Memoxia`) |
-
-1. In **pass.proton.me → Settings → Access tokens → New token**, create the machine's token: named after the machine, expiry 1 year, the vaults above, **Use for AI agent** on. The install prints the vaults to pick; `--token-vaults "Agents,Memoxia"` makes it name exact vaults.
-2. The install asks for the token once and stores it as above.
-3. `pp` wraps `pass-cli` from your PATH. Agent sessions last 2 hours; when `pass-cli info` fails, `pp` logs back in with `PROTON_PASS_PERSONAL_ACCESS_TOKEN=<token> pass-cli login`. Every read is labelled with `PROTON_PASS_AGENT_REASON` (default `agent on <hostname>`).
-
-**This machine's vault.** Secrets that belong to one machine only live in its own vault, named `Machine <name>` (`Machine MacBook`, `Machine PC`); only that machine's token can open it. Its SSH key is one of them: the Proton SSH agent serves it, and `agent-box install` finds the vault as the only `Machine …` vault the token sees. For a new machine, with the admin session:
-```bash
-pass-cli vault create --name "Machine <Name>"
-pass-cli item create ssh-key generate --vault-name "Machine <Name>" --title "SSH <Name>" --comment "<name>"
-pass-cli agent access grant "<agent name>" --vault-name "Machine <Name>"
-```
+What agent-box itself adds: pass-cli encrypts its session with a local key, which on Linux it
+keeps in the kernel keyring by default. That keyring is separate for every login session, so hc
+terminals and SSH logins would fight over the one session (`file is not a database`).
+agent-box sets `PROTON_PASS_KEY_PROVIDER=fs` in the login profile (pp sets it too), so
+pass-cli keeps the key in a file instead. macOS keeps the Keychain.
 
 Agents use it like this (the secrets rule in `~/.claude/rules/` tells them to):
 ```bash
@@ -327,21 +315,6 @@ API_KEY=pass://Agents/<item>/<field>
 
 pp run --env-file .env -- npm test
 ```
-
-Check what agents read with `pass-cli agent monitor <token-name>` (logged in as yourself) or under **Manage vault access** in the web app.
-
-**Moving from older agent-box versions:** they kept the token in the Keychain item `proton-pass-agent` (macOS) or `~/.config/pass-agent/token` (Linux) and their own session in `~/.local/state/pass-agent`. `agent-box install` moves that token into the new storage, deletes the old item, and removes the old session. The moved token still sees only the vaults it was created for (usually just `Agents`), so replace it as below if the machine needs more.
-
-**Replacing the token** (yearly, or to change its vaults): create the new token, delete the stored one and the session, then rerun the install:
-```bash
-security delete-generic-password -s proton-pass-token -a default        # macOS
-secret-tool clear service proton-pass-token account default             # Linux with libsecret
-rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/proton-pass/token"             # Linux without
-pass-cli logout
-agent-box install
-```
-
-**Note:** anything running as your user, agents included, can read the stored token and use the session. Only give a machine's token the vaults you're fine with an agent on that machine seeing. If you log in to pass-cli as yourself on a machine, that login is the machine's session too, so `pp` and project tools use it until you log out.
 
 ## Restoring WSL from a snapshot
 
@@ -365,7 +338,6 @@ If it doesn't come online:
 
 - `install.ps1` and `windows/setup.ps1` are written for Windows PowerShell 5.1 but haven't been run on a real machine yet. Read their output before trusting them.
 - Host discovery logs in to each new Linux peer with Tailscale SSH to look for agent-box. A peer whose user isn't among the tried ones is skipped; add it with `--host user@name`.
-- `pp` and project tools assume `pass-cli info` fails when the session has expired. Run `pp info` again 2 hours after setup to confirm the automatic re-login.
 - If you change your Windows password, run the Windows one-liner again; it registers the tasks that stopped starting.
 - `wsl --export` of a running distro and the shutdown task's call into WSL are untested on a real PC. Check Task Scheduler's "Last Run Result" after the first week.
 - Snapshots are full copies of Ubuntu and can be large. Point `-BackupDir` at a drive with room.
