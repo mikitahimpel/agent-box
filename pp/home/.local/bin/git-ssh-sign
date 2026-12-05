@@ -1,6 +1,0 @@
-#!/bin/sh
-# git's gpg.ssh.program (agent-box setup.sh sets it): ssh-keygen with this machine's Proton
-# SSH agent. git signs with `ssh-keygen -Y sign -f <public key>`, which takes the private key
-# from the agent in SSH_AUTH_SOCK; the shell's own agent (launchd's on the Mac) doesn't have
-# the machine key.
-SSH_AUTH_SOCK="$HOME/.ssh/proton-agents.sock" exec ssh-keygen "$@"
