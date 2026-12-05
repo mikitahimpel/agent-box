@@ -15,3 +15,9 @@ Add a line each time the user corrects a design: in a worktree of agent-box,
 - Don't fake OS chrome in a mockup (a drawn Dock, icons): a window, the menu bar and a desktop
   picture are enough to say "Mac".
 - Controls side by side share one radius (a field and its button).
+- A sheet flow (game, quiz, wizard) uses the system Back in the bar, keeps its main action at
+  the bottom and its secondary one quieter, never leaves content floating at the top over an
+  empty screen, and confirms with the system dialog, Cancel included.
+- A feature's entry card carries a picture or icon of its own, never just text and a button.
+- Give taps that choose, commit, succeed or fail a haptic.
+- Walk every new screen on a device or Simulator before it ships to the user.
