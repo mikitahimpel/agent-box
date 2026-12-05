@@ -1,6 +1,7 @@
-# home-manager module of agent-box. Each package folder (rules, pp, rex, host) is turned on
-# with its own option; its home/ is linked into ~ file by file. The machine state (Proton
-# Pass token, Tailscale, SSH agent, GitHub) stays in setup.sh: run `agent-box install`.
+# home-manager module of agent-box. Each package folder (rules, rex, host) is turned on
+# with its own option; its home/ is linked into ~ file by file. The machine state
+# (Tailscale, hosts, the GitHub login) stays in setup.sh: run `agent-box install`. pp, the
+# Proton SSH agent and the Proton Pass token belong to the pp flake.
 { self, inputs }:
 { config, lib, pkgs, ... }:
 let
@@ -55,7 +56,6 @@ in
 {
   options.agent-box = {
     rules.enable = lib.mkEnableOption "rules and skills for agents, and artifact-dir";
-    pp.enable = lib.mkEnableOption "pp and the SSH config for the Proton SSH agent";
     rex.enable = lib.mkEnableOption "agent history and token usage keys in Rex (macOS)";
     host.enable = lib.mkEnableOption "the rules for a host that runs agents";
     command.enable = lib.mkEnableOption "the agent-box command (setup.sh)" // {
@@ -97,10 +97,6 @@ in
           fi
         )
       '';
-    })
-
-    (lib.mkIf cfg.pp.enable {
-      home.file = packageFiles "pp";
     })
 
     (lib.mkIf cfg.rex.enable {

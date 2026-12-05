@@ -16,9 +16,10 @@
 #   --host [USER@]NAME,...  on a client: the hosts to connect to (default: hosts found
 #                           on Tailscale that run agent-box, plus earlier ones)
 #   --user NAME             Linux user for client hosts given without USER@ (asked if missing)
-#   --vault NAME            Proton Pass vault agents may read (default: Agents)
+#   --vault NAME            Proton Pass vault agents may read (default: Agents; passed to
+#                           pp setup)
 #   --token-vaults A,B,...  vaults to pick for this machine's Proton Pass token
-#                           (default: described by role when the token is asked)
+#                           (default: described by role when pp setup asks for it)
 #   --autonomous on|off     Claude works without prompts inside its sandbox (default: off)
 #
 # A "host" runs agents, a "client" is where you work from. The environment
@@ -54,16 +55,6 @@ PASS_VAULT="${PASS_VAULT:-$(config_get PASS_VAULT)}"
 PASS_TOKEN_VAULTS="${PASS_TOKEN_VAULTS:-$(config_get PASS_TOKEN_VAULTS)}"
 AUTONOMOUS="${AGENT_AUTONOMOUS:-$(config_get AGENT_AUTONOMOUS)}"
 
-# One Proton Pass token per machine, shared with project tools: Keychain on macOS,
-# libsecret on Linux when secret-tool works, else TOKEN_FILE. pass-cli keeps its
-# session in its default directory.
-TOKEN_SERVICE="proton-pass-token"
-TOKEN_ACCOUNT="default"
-TOKEN_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/proton-pass/token"
-# Where agent-box kept its own token and session before.
-OLD_TOKEN_SERVICE="proton-pass-agent"
-OLD_TOKEN_FILE="$HOME/.config/pass-agent/token"
-OLD_SESSION_DIR="$HOME/.local/state/pass-agent"
 BIN_DIR="$HOME/.local/bin"
 # What the old herdr TUI left on a host; hosts now run herdr-core (hc) instead.
 OLD_HERDR_DIR="$HOME/.config/herdr"
@@ -154,11 +145,12 @@ block_matches() {
 
 # ---------------------------------------------------------------- packages
 
-# Files (rules, skills, pp, Rex scripts) come from this repo's home-manager module, which
-# the fleet flake turns on per machine. This script keeps only the machine state.
-check_pp() { [ -x "$BIN_DIR/pp" ]; }
+# Files (rules, skills, Rex scripts) come from this repo's home-manager module, and pp from
+# the pp flake's; the fleet flake turns them on per machine. This script keeps only the
+# machine state. An older pp, from before it had its own repo, has no pp-setup.
+check_pp() { [ -x "$BIN_DIR/pp" ] && [ -x "$BIN_DIR/pp-setup" ]; }
 install_pp() {
-  info "pp comes from the pp package: switch to the fleet flake (home-manager)"
+  info "pp comes from the pp flake: switch to the fleet flake (home-manager)"
   return 1
 }
 
@@ -277,246 +269,33 @@ install_claude_login_path() {
 hc_installed() { have herdr-core || [ -x "$BIN_DIR/herdr-core" ]; }
 
 check_pass_cli() { have pass-cli; }
-# On macOS Proton's Homebrew tap: its build is signed by Proton AG, so the
-# Keychain keeps trusting it after upgrades. homebrew-core's proton-pass-cli is
-# ad-hoc signed and asks for Keychain access again after every upgrade.
+# On macOS pass-cli comes from Proton's Homebrew tap through the pp flake's darwin module.
 install_pass_cli() {
-  if [ "$PLATFORM" = mac ] && have brew; then
-    brew install protonpass/tap/pass-cli
-    return
+  if [ "$PLATFORM" = mac ]; then
+    info "pass-cli comes from the pp flake's darwin module: switch to the fleet flake"
+    return 1
   fi
   curl -fsSL https://proton.me/download/pass-cli/install.sh | bash
 }
 
-# Agent tokens look like pst_<token>::<key>.
-valid_token() {
-  case "$1" in *[[:space:]]*|pst_*pst_*) return 1 ;; pst_?*::?*) return 0 ;; *) return 1 ;; esac
-}
-stored_token() {
-  if [ "$PLATFORM" = mac ]; then
-    security find-generic-password -s "$TOKEN_SERVICE" -a "$TOKEN_ACCOUNT" -w 2>/dev/null
-  else
-    have secret-tool && secret-tool lookup service "$TOKEN_SERVICE" account "$TOKEN_ACCOUNT" 2>/dev/null && return 0
-    cat "$TOKEN_FILE" 2>/dev/null
-  fi
-}
-save_token() {
-  if [ "$PLATFORM" = mac ]; then
-    security add-generic-password -U -a "$TOKEN_ACCOUNT" -s "$TOKEN_SERVICE" -l "Proton Pass token" -w "$1" || return 1
-  elif have secret-tool && printf '%s' "$1" \
-      | secret-tool store --label "Proton Pass token" service "$TOKEN_SERVICE" account "$TOKEN_ACCOUNT" 2>/dev/null; then
-    rm -f "$TOKEN_FILE"
-  else
-    mkdir -p "$(dirname "$TOKEN_FILE")" && chmod 700 "$(dirname "$TOKEN_FILE")" || return 1
-    ( umask 077; printf '%s' "$1" > "$TOKEN_FILE" ) && chmod 600 "$TOKEN_FILE" || return 1
-  fi
-  [ "$(stored_token)" = "$1" ]
-}
-check_token() { valid_token "$(stored_token)"; }
-
-has_old_token() {
-  if [ "$PLATFORM" = mac ]; then
-    security find-generic-password -s "$OLD_TOKEN_SERVICE" >/dev/null 2>&1
-  else
-    [ -e "$OLD_TOKEN_FILE" ]
-  fi
-}
-old_token() {
-  if [ "$PLATFORM" = mac ]; then
-    security find-generic-password -s "$OLD_TOKEN_SERVICE" -w 2>/dev/null
-  else
-    cat "$OLD_TOKEN_FILE" 2>/dev/null
-  fi
-}
-remove_old_token() {
-  local n
-  if [ "$PLATFORM" = mac ]; then
-    for n in 1 2 3; do security delete-generic-password -s "$OLD_TOKEN_SERVICE" >/dev/null 2>&1 || break; done
-  else
-    rm -f "$OLD_TOKEN_FILE"
-    rmdir "$(dirname "$OLD_TOKEN_FILE")" 2>/dev/null
-  fi
-  ! has_old_token
-}
-
-# What to pick under "vaults" when creating this machine's token.
-token_vaults() {
-  if [ -n "$PASS_TOKEN_VAULTS" ]; then
-    printf '%s\n' "$PASS_TOKEN_VAULTS" | sed 's/ *, */, /g'
-  elif [ "$ROLE" = host ]; then
-    echo "$PASS_VAULT and your project dev vaults (e.g. Memoxia); never release vaults"
-  else
-    echo "$PASS_VAULT and your project vaults, release vaults included (e.g. Memoxia, Memoxia Release)"
-  fi
-}
-
-install_token() {
-  local raw token try old
-  # An earlier agent-box kept the token elsewhere; move it rather than ask again.
-  old="$(old_token)"
-  if valid_token "$old"; then
-    info "moving the token from the old agent-box storage"
-    save_token "$old" && remove_old_token || return 1
-    info "it still sees only the vaults it was created for; to add vaults, replace it (README → Secrets)"
+# pp's own steps: the Proton Pass token, pp's login, the Proton SSH agent, and the machine
+# key on GitHub for SSH and commit signing. pp setup prints them like the steps here; this
+# script counts them as one.
+run_pp_setup() {
+  local args=(--no-summary --vault "$PASS_VAULT")
+  [ -z "$PASS_TOKEN_VAULTS" ] || args+=(--token-vaults "$PASS_TOKEN_VAULTS")
+  [ "$ROLE" != host ] || args+=(--no-release-vaults)
+  [ "$MODE" != check ] || args+=(--check)
+  if "$BIN_DIR/pp" setup "${args[@]}"; then
+    ok "pp setup (token, Proton SSH agent, GitHub keys)"
     return 0
   fi
-  need_tty || return 1
-  info "Create this machine's token at pass.proton.me → Settings → Access tokens → New token:"
-  info "  name: $(hostname -s), expiry: 1 year, 'Use for AI agent' on"
-  info "  vaults: $(token_vaults)"
-  if [ "$ROLE" = host ]; then
-    case "$(printf '%s' "$PASS_TOKEN_VAULTS" | tr '[:upper:]' '[:lower:]')" in
-      *release*) info "  warning: --token-vaults names a release vault; hosts shouldn't get release vaults" ;;
-    esac
+  if [ "$MODE" = check ]; then
+    missing "pp setup (token, Proton SSH agent, GitHub keys)"
+  else
+    failed "pp setup (token, Proton SSH agent, GitHub keys)"
   fi
-  info "pp and project tools on this machine all use it. Paste it here."
-  for try in 1 2 3; do
-    printf '    token (hidden): '
-    read -rs raw; echo
-    # Terminals may wrap a paste in escape codes or add spaces; keep only the token.
-    # A token pasted twice comes back joined; split at each pst_ and keep the first.
-    token="$(printf '%s' "$raw" | LC_ALL=C tr -d '\000-\037\177' | sed 's/\[20[01]~//g' \
-      | awk '{ gsub(/pst_/, "\npst_"); print }' | grep -o 'pst_[^[:space:]]*::[^[:space:]]*' | head -n 1)"
-    valid_token "$token" && break
-    info "Not accepted. Paste the whole token: it begins with pst_ and has :: in the middle."
-    info "Got ${#raw} characters; pst_ $(case "$raw" in *pst_*) echo found ;; *) echo missing ;; esac), :: $(case "$raw" in *::*) echo found ;; *) echo missing ;; esac)."
-    token=""
-  done
-  [ -n "$token" ] || return 1
-  save_token "$token"
-}
-
-# Leftovers of the old storage: a token the new one replaced and pp's own session.
-check_no_old_pass() { ! has_old_token && [ ! -e "$OLD_SESSION_DIR" ]; }
-install_no_old_pass() {
-  check_token || { info "store this machine's token first"; return 1; }
-  remove_old_token && rm -rf "$OLD_SESSION_DIR"
-}
-
-check_pp_works() { "$BIN_DIR/pp" info >/dev/null 2>&1; }
-# A session encrypted with a key from the old provider can't be opened; reset the
-# local state once and let pp log back in with the machine's token.
-install_pp_works() {
-  local err
-  err="$(pass-cli info 2>&1 >/dev/null)" || true
-  if [[ "$err" == *"file is not a database"* ]]; then
-    info "pass-cli's local session uses another key; resetting it"
-    pass-cli logout --force >/dev/null 2>&1
-  fi
-  check_pp_works
-}
-
-# This machine's Proton Pass vault, "Machine <name>": the secrets of this machine only,
-# its SSH key among them. Its agent can open just this one, so it is the one it sees.
-MACHINE_VAULT=""
-find_machine_vault() {
-  PROTON_PASS_AGENT_REASON="find this machine's vault" "$BIN_DIR/pp" vault list 2>/dev/null \
-    | sed -n 's/^- \[[^]]*\]: \(Machine .*\)$/\1/p'
-}
-check_machine_vault() {
-  local vaults
-  vaults="$(find_machine_vault)"
-  [ -n "$vaults" ] && [ "$(printf '%s\n' "$vaults" | wc -l)" -eq 1 ] || return 1
-  MACHINE_VAULT="$vaults"
-}
-install_machine_vault() {
-  info "this machine's Proton Pass agent needs exactly one vault named 'Machine <name>'"
-  info "with an SSH key in it; create and grant it with the admin session (see README)"
   return 1
-}
-
-# Every machine: an always-on SSH agent with the SSH key in this machine's vault, started
-# through pp so it logs the shared session back in when it expires. The pp package's
-# proton-ssh-agent starts it once an old agent has let go of the socket, and its ssh config
-# points ssh at it (`IdentityAgent ~/.ssh/proton-agents.sock`), so no machine keeps a
-# private key on disk, and each machine has a key of its own. A launchd agent on the Mac, a
-# systemd user service on Linux.
-SSH_AGENT_LABEL="dev.agent-box.proton-ssh-agent"
-SSH_AGENT_PLIST="$HOME/Library/LaunchAgents/$SSH_AGENT_LABEL.plist"
-SSH_AGENT_SOCKET="$HOME/.ssh/proton-agents.sock"
-SSH_AGENT_LOG="$HOME/Library/Logs/agent-box-ssh-agent.log"
-ssh_agent_plist() {
-  cat <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Managed by agent-box. SSH agent for the keys in the "$MACHINE_VAULT" vault. -->
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>$SSH_AGENT_LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>$BIN_DIR/proton-ssh-agent</string>
-    <string>$MACHINE_VAULT</string>
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>PATH</key>
-    <string>$BIN_DIR:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-    <key>PROTON_PASS_AGENT_REASON</key>
-    <string>SSH agent for $MACHINE_VAULT keys</string>
-  </dict>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>ThrottleInterval</key>
-  <integer>30</integer>
-  <key>StandardOutPath</key>
-  <string>$SSH_AGENT_LOG</string>
-  <key>StandardErrorPath</key>
-  <string>$SSH_AGENT_LOG</string>
-</dict>
-</plist>
-EOF
-}
-check_ssh_agent_launchd() {
-  ssh_agent_plist | cmp -s - "$SSH_AGENT_PLIST" &&
-    launchctl print "gui/$(id -u)/$SSH_AGENT_LABEL" >/dev/null 2>&1
-}
-install_ssh_agent_launchd() {
-  mkdir -p "$(dirname "$SSH_AGENT_PLIST")" "$HOME/.ssh" || return 1
-  ssh_agent_plist > "$SSH_AGENT_PLIST" || return 1
-  launchctl bootout "gui/$(id -u)/$SSH_AGENT_LABEL" 2>/dev/null || true
-  launchctl bootstrap "gui/$(id -u)" "$SSH_AGENT_PLIST"
-}
-
-SSH_AGENT_SERVICE="agent-box-proton-ssh-agent.service"
-SSH_AGENT_UNIT="$HOME/.config/systemd/user/$SSH_AGENT_SERVICE"
-ssh_agent_unit() {
-  cat <<EOF
-# Managed by agent-box. SSH agent for the keys in the "$MACHINE_VAULT" vault.
-[Unit]
-Description=SSH agent for the $MACHINE_VAULT keys (Proton Pass)
-
-[Service]
-Environment=PATH=$BIN_DIR:/usr/local/bin:/usr/bin:/bin
-Environment="PROTON_PASS_AGENT_REASON=SSH agent for $MACHINE_VAULT keys"
-ExecStart=$BIN_DIR/proton-ssh-agent "$MACHINE_VAULT"
-Restart=always
-RestartSec=30
-
-[Install]
-WantedBy=default.target
-EOF
-}
-check_ssh_agent_systemd() {
-  file_is "$SSH_AGENT_UNIT" "$(ssh_agent_unit)" \
-    && systemctl --user is-active --quiet "$SSH_AGENT_SERVICE"
-}
-install_ssh_agent_systemd() {
-  mkdir -p "$(dirname "$SSH_AGENT_UNIT")" "$HOME/.ssh" || return 1
-  ssh_agent_unit > "$SSH_AGENT_UNIT" || return 1
-  systemctl --user daemon-reload || return 1
-  systemctl --user enable --quiet "$SSH_AGENT_SERVICE" || return 1
-  systemctl --user restart "$SSH_AGENT_SERVICE"
-}
-
-check_ssh_agent() {
-  if [ "$PLATFORM" = mac ]; then check_ssh_agent_launchd; else check_ssh_agent_systemd; fi
-}
-install_ssh_agent() {
-  if [ "$PLATFORM" = mac ]; then install_ssh_agent_launchd; else install_ssh_agent_systemd; fi
 }
 
 # Autonomous mode: Bash runs inside Claude's sandbox without prompts, file edits
@@ -571,9 +350,8 @@ install_bwrap_works() {
 
 # ---------------------------------------------------------------- github
 
-# Each machine gets its own SSH key on GitHub, so a lost machine is cut off by
-# deleting one key. Any key that already works (ssh-agent, Keychain, a custom
-# IdentityFile) is left alone.
+# gh, its login and its protocol. The machine's SSH key, served by the Proton SSH agent, is
+# put on GitHub by pp setup.
 
 check_gh() { have gh; }
 install_gh() {
@@ -595,21 +373,6 @@ install_gh_auth() {
 check_gh_protocol() { [ "$(gh config get -h github.com git_protocol 2>/dev/null)" = ssh ]; }
 install_gh_protocol() { gh config set -h github.com git_protocol ssh; }
 
-# The first default key ssh offers, if any.
-# The public key of the Proton SSH agent (this machine's key), written to a file for gh.
-github_pubkey() {
-  local pub="$HOME/.ssh/pub/machine.pub"
-  [ -S "$SSH_AGENT_SOCKET" ] || return 1
-  mkdir -p "$(dirname "$pub")" || return 1
-  SSH_AUTH_SOCK="$SSH_AGENT_SOCKET" ssh-add -L 2>/dev/null | head -n 1 > "$pub"
-  [ -s "$pub" ] && echo "$pub"
-}
-github_has_key() {
-  local key
-  key="$(cut -d' ' -f1,2 "$1")"
-  gh api user/keys --jq '.[].key' 2>/dev/null | grep -xF "$key" >/dev/null
-}
-
 # ssh -T to GitHub always exits 1, so look at the greeting instead.
 check_github_ssh() {
   local out
@@ -617,30 +380,6 @@ check_github_ssh() {
   case "$out" in *"successfully authenticated"*) return 0 ;; esac
   return 1
 }
-install_github_ssh() {
-  have gh && check_gh_auth || { info "needs gh logged in to GitHub first"; return 1; }
-  local pub
-  # No local keys: a machine without the Proton SSH agent waits for it.
-  if ! pub="$(github_pubkey)"; then
-    info "the key comes from the Proton SSH agent: switch to the fleet flake (it links pp),"
-    info "then run agent-box install again"
-    return 1
-  fi
-  if ! gh api user/keys >/dev/null 2>&1; then
-    need_tty || return 1
-    info "gh needs permission to add SSH keys to your account"
-    info "if no browser opens, go to https://github.com/login/device on any device and enter the code"
-    gh auth refresh -h github.com -s admin:public_key || return 1
-  fi
-  if ! github_has_key "$pub"; then
-    gh ssh-key add "$pub" --title "${MACHINE_VAULT:-agent-box $(hostname)}" || return 1
-  fi
-  ssh -T -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=10 \
-    git@github.com </dev/null >/dev/null 2>&1
-  check_github_ssh || info "$pub is on GitHub but ssh can't use it; check the pp package's ssh config"
-  return 0
-}
-
 check_git_identity() { [ -n "$(git config --global user.name)" ] && [ -n "$(git config --global user.email)" ]; }
 install_git_identity() {
   have gh && check_gh_auth || { info "set git config --global user.name / user.email"; return 1; }
@@ -652,72 +391,6 @@ install_git_identity() {
   [ -n "$(git config --global user.name)" ] || git config --global user.name "$name"
   [ -n "$(git config --global user.email)" ] \
     || git config --global user.email "$id+$login@users.noreply.github.com"
-}
-
-# ---------------------------------------------------------------- commit signing
-
-# git signs commits with this machine's key from the Proton SSH agent, through the pp
-# package's git-ssh-sign, so GitHub shows them as Verified and each machine signs with its
-# own key. allowed_signers lists every key of the account, for `git log --show-signature`.
-MACHINE_PUB="$HOME/.ssh/pub/machine.pub"
-GIT_SIGN_PROGRAM="$BIN_DIR/git-ssh-sign"
-ALLOWED_SIGNERS="$HOME/.config/git/allowed_signers"
-
-key_of() { cut -d' ' -f1,2 "$1"; }
-github_signing_keys() {
-  local login
-  login="$(gh api user --jq .login 2>/dev/null)" || return 1
-  gh api "users/$login/ssh_signing_keys" --jq '.[].key' 2>/dev/null
-}
-
-check_github_signing_key() {
-  [ -s "$MACHINE_PUB" ] || return 1
-  github_signing_keys | grep -xF "$(key_of "$MACHINE_PUB")" >/dev/null
-}
-install_github_signing_key() {
-  have gh && check_gh_auth || { info "needs gh logged in to GitHub first"; return 1; }
-  local pub
-  pub="$(github_pubkey)" || { info "needs the Proton SSH agent first"; return 1; }
-  if ! gh api user/ssh_signing_keys >/dev/null 2>&1; then
-    need_tty || return 1
-    info "gh needs permission to add SSH signing keys to your account"
-    info "if no browser opens, go to https://github.com/login/device on any device and enter the code"
-    gh auth refresh -h github.com -s admin:ssh_signing_key || return 1
-  fi
-  gh ssh-key add "$pub" --type signing --title "${MACHINE_VAULT:-agent-box $(hostname)}"
-}
-
-git_global() { git config --global --get "$1" 2>/dev/null; }
-check_git_signing() {
-  [ "$(git_global gpg.format)" = ssh ] &&
-    [ "$(git_global user.signingkey)" = "$MACHINE_PUB" ] &&
-    [ "$(git_global gpg.ssh.program)" = "$GIT_SIGN_PROGRAM" ] &&
-    [ "$(git_global gpg.ssh.allowedSignersFile)" = "$ALLOWED_SIGNERS" ] &&
-    [ "$(git_global commit.gpgsign)" = true ] &&
-    [ -s "$MACHINE_PUB" ] &&
-    grep -qF "$(key_of "$MACHINE_PUB")" "$ALLOWED_SIGNERS" 2>/dev/null
-}
-# Principal "*": any of these keys is a good signature, whatever the commit's email.
-write_allowed_signers() {
-  local tmp
-  mkdir -p "$(dirname "$ALLOWED_SIGNERS")" || return 1
-  tmp="$(mktemp)" || return 1
-  { key_of "$MACHINE_PUB"; github_signing_keys; } | sort -u \
-    | sed 's/^/* namespaces="git" /' > "$tmp" || return 1
-  mv "$tmp" "$ALLOWED_SIGNERS"
-}
-install_git_signing() {
-  github_pubkey >/dev/null || { info "needs the Proton SSH agent first"; return 1; }
-  if [ ! -x "$GIT_SIGN_PROGRAM" ]; then
-    info "git-ssh-sign comes from the pp package: switch to the fleet flake"
-    return 1
-  fi
-  write_allowed_signers || return 1
-  git config --global gpg.format ssh &&
-    git config --global user.signingkey "$MACHINE_PUB" &&
-    git config --global gpg.ssh.program "$GIT_SIGN_PROGRAM" &&
-    git config --global gpg.ssh.allowedSignersFile "$ALLOWED_SIGNERS" &&
-    git config --global commit.gpgsign true
 }
 
 # home-manager links the command through its own generation, so follow every link.
@@ -1508,7 +1181,7 @@ add_host() {
   echo "Setting up $addr as host '$name'"
   ssh -t "$@" "$addr" "~/$base/setup.sh install --role host --host $name" \
     || echo "Some host steps didn't finish; rerun 'agent-box install' on $name later."
-  echo "Then switch $name to the fleet flake: it links the rules, pp and host packages."
+  echo "Then switch $name to the fleet flake (rules, host and pp), and run pp setup there."
   ssh "$@" -O exit "$addr" 2>/dev/null
 
   entry="$remote_user@$name"
@@ -1663,37 +1336,22 @@ fi
 
 section "Secrets (Proton Pass)"
 step "pass-cli"                           check_pass_cli            install_pass_cli
-step "Proton Pass token stored (pst_…::…)" check_token             install_token
-if [ "$MODE" = check ] && ! check_token && has_old_token; then
-  info "found the token of an older agent-box; install moves it"
-fi
-step "no old agent-box token or pp session" check_no_old_pass       install_no_old_pass
-step "pp (pp package)"                    check_pp                  install_pp
-if have pass-cli && check_token && check_pp; then
-  step "pp can log in"                    check_pp_works            install_pp_works
-  if [ "$PLATFORM" = mac ] || has_systemd; then
-    if step "this machine's vault (Machine <name>)" check_machine_vault install_machine_vault; then
-      step "SSH agent for $MACHINE_VAULT keys (~/.ssh/proton-agents.sock)" check_ssh_agent install_ssh_agent
-    fi
-  fi
-fi
+step "pp (pp flake)"                      check_pp                  install_pp
 
-# After the secrets: git's SSH key comes from the Proton SSH agent. Until it works (a new
-# machine, before the fleet flake links pp), gh keeps cloning over HTTPS.
 section "GitHub"
 step "GitHub CLI (gh)"                    check_gh                  install_gh
 if have gh; then
   step "gh logged in to GitHub"           check_gh_auth             install_gh_auth
 fi
-step "git over SSH to GitHub (key from Proton Pass)" check_github_ssh install_github_ssh
+# After gh's login: pp setup puts the machine key on GitHub. Until git over SSH works (a new
+# machine, before the fleet flake brings pp and its agent), gh keeps cloning over HTTPS.
+if have pass-cli && check_pp; then
+  run_pp_setup
+fi
 if have gh && check_github_ssh; then
   step "gh uses SSH for git"              check_gh_protocol         install_gh_protocol
 fi
 step "git name and email"                 check_git_identity        install_git_identity
-if have gh && check_github_ssh; then
-  step "this machine's key signs on GitHub" check_github_signing_key  install_github_signing_key
-  step "git signs commits with this machine's key" check_git_signing install_git_signing
-fi
 
 if [ "$ROLE" = client ]; then
   section "Hosts"
