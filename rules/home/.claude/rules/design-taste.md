@@ -15,3 +15,8 @@ Add a line each time the user corrects a design: in a worktree of agent-box,
 - Don't fake OS chrome in a mockup (a drawn Dock, icons): a window, the menu bar and a desktop
   picture are enough to say "Mac".
 - Controls side by side share one radius (a field and its button).
+- Content that is often missing (a word without a picture) gets a finished, permanent look, not a
+  "missing" icon that reads as temporary: an abstract cover in the product's palette (soft warm
+  gradients), never a glyph, letter or figurative stand-in. Keep its action off the centre.
+- A horizontal carousel scrolls across the whole screen: cards rest on the content column but slide
+  to the real screen edge, never clipped by an invisible inner boundary.
