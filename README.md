@@ -18,7 +18,6 @@ Windows host: games · Agents off/on · WSL keepalive + hang watchdog · Wi-Fi w
 | File | Runs on | Does |
 |---|---|---|
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Safe to rerun. Installs itself as the `agent-box` command. |
-| `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks. |
 | `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) with the `agent-device` CLI |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
@@ -59,7 +58,10 @@ Two steps on a new machine. First the command below: it downloads agent-box, wor
 curl -fsSL https://raw.githubusercontent.com/mikitahimpel/agent-box/main/install.sh | bash
 ```
 
-**Windows** (administrator PowerShell). Sets up Windows, then runs the line above inside WSL:
+**Windows** (administrator PowerShell). Installs WSL and runs the line above inside it, then sets up
+Tailscale and OpenSSH on Windows so the Mac can reach it. The rest of Windows is the `pc-win`
+configuration in the [fleet](https://github.com/mikitahimpel/fleet) repo (`fleet pc-win apply`
+from the Mac):
 ```powershell
 irm https://raw.githubusercontent.com/mikitahimpel/agent-box/main/install.ps1 | iex
 ```
@@ -106,7 +108,6 @@ Pass options through the one-liner with `bash -s --`, e.g. `curl … | bash -s -
 |---|---|---|
 | `install.sh`, `install.ps1` | everywhere / Windows | The one-line installers above |
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Installs itself as the `agent-box` command. |
-| `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks |
 | `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) with the `agent-device` CLI |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
@@ -122,52 +123,58 @@ Gigabyte AORUS AM4:
 - CSM disabled (UEFI only), so nothing waits for a key press
 
 ### What the Windows installer does
-`install.ps1` downloads agent-box to `%USERPROFILE%\agent-box` and runs `windows\setup.ps1 -Install`, which sets:
-- sleep on AC power to never (see [Sleep when idle](#sleep-when-idle-opt-in) for the opt-in alternative)
-- Wi-Fi adapter never powered off to save power; its Wake on Magic Packet / WoWLAN settings and "allow this device to wake the computer" on, where the driver has them (it prints what it found and the MAC address)
-- WSL memory capped at your RAM minus 4GB, plus 8–16GB swap (WSL only takes what it uses; switch agents off before games). `-WslMemoryGB` and `-WslSwapGB` override them.
-- Microsoft Defender skips WSL's disk (the distro's folder with `ext4.vhdx`) and its processes (`vmmemWSL`, `wsl.exe`, `wslservice.exe` …). Real-time scanning of them slows every write inside WSL. Files inside WSL are then no longer scanned by Defender.
-- **Tailscale for Windows** (winget) as `pc-win` (the WSL host's name plus `-win`), in unattended mode so it runs before anyone logs in
-- **OpenSSH Server**: keys only, PowerShell as the shell, port 22 open only to Tailscale and the local network (detected; `-LanSubnet` overrides). The keys are those of every agent-box machine, taken from `github.com/<you>.keys` (each machine uploads its own; see [GitHub](#github)) and written to `C:\ProgramData\ssh\administrators_authorized_keys`, the file Windows reads for administrators.
-- Fast Startup off, so startup tasks run and **Agents off** ends when the PC is turned off
-- a **watchdog** task that resets Wi-Fi if the internet is down (at boot and every 3 min)
-- a **keepalive** task that keeps WSL running from boot, before anyone logs in (at boot and every 5 min)
-- a **WSL watchdog** task (every 3 min): if `wsl -d Ubuntu -- true` doesn't answer within 30 s twice in a row, it runs `wsl --shutdown` and starts the keepalive again; if tailscaled inside WSL is down, or up but offline (lost its connection to Tailscale's control server, as after a Wi-Fi reset), twice in a row, it restarts it. It does nothing while **Agents off** is on or a snapshot runs.
-- a **power events** task (at boot and hourly) that copies sleep, wake (with its source), shutdown, unexpected-reboot and crash events (Kernel-Power 41/42/107, 1074, 6005/6006/6008, bugchecks) to `C:\ProgramData\agent-box\power-events.log`
-- a **remote shutdown** task that turns Windows off after `agent-box off`, or restarts it after `agent-box restart` (checks every minute)
+`install.ps1` sets up only what must exist before the Mac can manage Windows over SSH:
+- WSL Ubuntu. If it isn't installed yet, it installs it and stops: reboot, open Ubuntu once to
+  create your Linux user, then run the same command again. It then runs the Linux install
+  inside WSL, restarting WSL once on the way to turn on systemd.
+- **Tailscale for Windows** (winget) as `pc-win` (the WSL host's name plus `-win`), in
+  unattended mode so it runs before anyone logs in. The first time, it prints a login link.
+- **OpenSSH Server**: keys only, PowerShell as the shell, port 22 open only to Tailscale and
+  `192.168.50.0/24`. The keys are those of every agent-box machine, taken from
+  `github.com/<you>.keys` (each machine uploads its own; see [GitHub](#github)) and written to
+  `C:\ProgramData\ssh\administrators_authorized_keys`, the file Windows reads for
+  administrators. They come from `gh` inside WSL, so they are set once the Linux install has
+  logged in to GitHub; until then it says so, and a rerun adds them.
+- your Windows user and `pc-win` in `~/.config/agent-box/windows` inside WSL, so the Mac can add
+  `pc-win` to its SSH config.
+
+Everything else on Windows is fleet's `pc-win/configuration.dsc.yaml`, a WinGet configuration
+(see the "pc-win" section of the fleet README): sleep never on AC, Fast Startup off, Wi-Fi
+never powered off, WSL memory and swap in `.wslconfig`, Defender skipping WSL's disk and
+processes, apps, and the scheduled tasks in Task Scheduler's `\fleet\` folder:
+- **net watchdog** (SYSTEM, every 3 min): resets Wi-Fi if the internet is down
+- **power events log** (SYSTEM, hourly): sleep, wake, shutdown and crash events to
+  `C:\ProgramData\fleet\state\power-events.log`
+- **WSL keepalive** (at boot and every 5 min): keeps WSL running before anyone logs in
+- **WSL watchdog** (every 3 min): restarts a WSL that stops answering, and tailscaled inside it
+  when it is down or offline
+- **remote shutdown** (every minute): turns Windows off after `agent-box off`, or restarts it
+  after `agent-box restart`
+- **WSL snapshot** (weekly): `wsl --export` to `%USERPROFILE%\wsl-backups`, keeping 3
 - **Agents off** and **Agents on** shortcuts on the desktop (see [Games](#games-on-the-windows-pc))
-- a weekly **WSL snapshot** (`wsl --export`) to `%USERPROFILE%\wsl-backups`, keeping the newest 3. If the PC was off on Sunday, it runs at the next boot. To change it, run `windows\setup.ps1 -Install -BackupDir D:\wsl-backups -BackupKeep 5`.
 
-The tasks that touch WSL run as your Windows user before anyone logs in, so it asks for your Windows password once. A task whose saved password stopped working (you changed the password, or renamed the PC) never starts and leaves no trace but failed logons in the Security log. On a rerun, any of these tasks that hasn't started in the last 15 minutes is registered again, which asks for the password.
-
-It also writes your Windows user and `pc-win` to `~/.config/agent-box/windows` inside WSL, so the Mac can add `pc-win` to its SSH config.
-
-If WSL isn't installed yet, it installs Ubuntu and stops. Reboot, open Ubuntu once to create your Linux user, then run the same command again. It then runs the Linux install inside WSL, restarting WSL once on the way to turn on systemd.
+The four tasks that touch WSL run as your Windows user before anyone logs in, so Windows keeps
+your password with them; fleet's `register-password-tasks.ps1` registers them and asks for it.
+A task whose saved password stopped working (you changed the password, or renamed the PC) never
+starts and leaves no trace but failed logons in the Security log; run that script again.
 
 Also check these by hand:
 - **BitLocker / Device Encryption:** TPM-only, no PIN.
 - **Tailscale admin console:** disable key expiry for `pc-win` too.
 
-The watchdogs and the idle-sleep task log what they do, with timestamps, to `C:\ProgramData\agent-box\agent-box.log`.
-
 ### Getting in when WSL is down
-`agent-box install` on the Mac adds `Host pc-win` with your Windows user to `~/.ssh/config` (read from the PC while WSL is up, then kept). It also checks over that connection that the keepalive, WSL watchdog, remote shutdown and Wi-Fi watchdog tasks exist and have started in the last 15 minutes. If not, it says which one and asks you to rerun the Windows one-liner.
+`agent-box install` on the Mac adds `Host pc-win` with your Windows user to `~/.ssh/config` (read from the PC while WSL is up, then kept). It also checks over that connection that the keepalive, WSL watchdog, remote shutdown and net watchdog tasks exist and have started in the last 15 minutes. If not, it says which one and how to register it again.
 
 `ssh pc-win` opens PowerShell on Windows:
 ```powershell
-wsl --shutdown                                          # stop a hung WSL
-Start-ScheduledTask 'agent-box WSL keepalive'           # start it again
-Get-Content C:\ProgramData\agent-box\agent-box.log -Tail 30       # what the watchdogs did
-Get-Content C:\ProgramData\agent-box\power-events.log -Tail 30    # sleep, wake, shutdown, crashes
+wsl --shutdown                                                  # stop a hung WSL
+Start-ScheduledTask -TaskPath \fleet\ -TaskName 'WSL keepalive'   # start it again
+Get-Content C:\ProgramData\fleet\state\fleet.log -Tail 30           # what the watchdogs did
+Get-Content C:\ProgramData\fleet\state\power-events.log -Tail 30    # sleep, wake, shutdown, crashes
 Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41, 42, 107, 1074, 6008 } -MaxEvents 20 |
     Format-Table TimeCreated, Id, Message -Wrap
-Restart-Computer                                        # last resort
+Restart-Computer                                                # last resort
 ```
-
-### Sleep when idle (opt-in)
-Off by default: the PC never sleeps. `windows\setup.ps1 -Install -SleepWhenIdle on [-IdleMinutes 30]` (saved for later runs; `-SleepWhenIdle off` undoes it) adds a task that every 10 minutes asks WSL (`agent-box _busy`) whether a CI job (`Runner.Worker`) runs, a Claude agent is working (uses CPU), or the load is high. When nothing is, nobody is logged in to Windows and no SSH session to Windows is open, for `IdleMinutes`, it sleeps (S3; hibernation is turned off in this mode, and the Wi-Fi adapter may power down so it can wake the PC).
-
-It then wakes only from the network: `ether-wake -i br0 <Wi-Fi MAC>` on the router. Wake-on-LAN over Wi-Fi depends on the driver and the router and isn't verified yet, so test it before relying on it: with the mode on, run `rundll32.exe powrprof.dll,SetSuspendState 0,1,0` on the PC, then `ether-wake` from the router. `powercfg /a` must list "Standby (S3)".
 
 ### Games on the Windows PC
 Before a game, double-click **Agents off** on the desktop. It stops WSL and everything in it (agents, hc, CI runners) and gives its memory back to Windows. The PC then shows as offline in the Herdr app, and CI jobs for it wait in the queue.
@@ -330,16 +337,14 @@ Then set your default user again in WSL (`/etc/wsl.conf` → `[user]` `default=<
 Repeat 5–10 times: shut the PC down, press the power button, don't touch it. It passes if **pc** comes online in the Herdr app on your Mac every time and you can open a space on it and run `claude`.
 
 If it doesn't come online:
-1. `ssh pc-win`: is Windows up? Read `agent-box.log` and `power-events.log` (see [Getting in when WSL is down](#getting-in-when-wsl-is-down)), and check that the `WSL keepalive` task is running.
+1. `ssh pc-win`: is Windows up? Read `fleet.log` and `power-events.log` (see [Getting in when WSL is down](#getting-in-when-wsl-is-down)), and check that the `WSL keepalive` task is running.
 2. Inside WSL: `agent-box` (check mode) and `hc server status`
 3. On the Mac: `hc machine ls` and `ssh pc true`
 
 ## Known limits
 
-- `install.ps1` and `windows/setup.ps1` are written for Windows PowerShell 5.1 but haven't been run on a real machine yet. Read their output before trusting them.
+- `install.ps1` is written for Windows PowerShell 5.1; this version (bootstrap only) hasn't run on a fresh machine yet. Read its output before trusting it.
 - Host discovery logs in to each new Linux peer with Tailscale SSH to look for agent-box. A peer whose user isn't among the tried ones is skipped; add it with `--host user@name`.
-- If you change your Windows password, run the Windows one-liner again; it registers the tasks that stopped starting.
-- `wsl --export` of a running distro and the shutdown task's call into WSL are untested on a real PC. Check Task Scheduler's "Last Run Result" after the first week.
-- Snapshots are full copies of Ubuntu and can be large. Point `-BackupDir` at a drive with room.
-- Windows Tailscale and SSH, the WSL watchdog, the power events log, the Wi-Fi wake settings and sleep when idle are written from the documentation and haven't run on the PC yet.
-- On the very first install the Windows SSH keys are skipped, because they come from `gh` inside WSL, which isn't set up yet. Run the Windows one-liner again afterwards, or pass `-GitHubUser <login>`.
+- If you change your Windows password, run fleet's `register-password-tasks.ps1` again; the tasks with the old one stop starting.
+- The weekly `wsl --export` of the running distro failed on the PC in November 2026 (Last Run Result 1; the newest snapshot is from 2026-10-25). Snapshots are full copies of Ubuntu, about 5 GB each.
+- Sleep when idle and Wake-on-LAN over Wi-Fi were dropped when Windows moved to fleet: they were off and never verified. `agent-box _busy` stays for a future idle-sleep task.
