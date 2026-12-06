@@ -21,3 +21,8 @@ Add a line each time the user corrects a design: in a worktree of agent-box,
 - A feature's entry card carries a picture or icon of its own, never just text and a button.
 - Give taps that choose, commit, succeed or fail a haptic.
 - Walk every new screen on a device or Simulator before it ships to the user.
+- Content that is often missing (a word without a picture) gets a finished, permanent look, not a
+  "missing" icon that reads as temporary: an abstract cover in the product's palette (soft warm
+  gradients), never a glyph, letter or figurative stand-in. Keep its action off the centre.
+- A horizontal carousel scrolls across the whole screen: cards rest on the content column but slide
+  to the real screen edge, never clipped by an invisible inner boundary.
