@@ -38,6 +38,10 @@ let
     "review-animations"
   ];
   agentDeviceSkills = [ "agent-device" "ios-simulator" ];
+  # A stub: the CLI serves the rest of the guide (`agent-browser skills get core`).
+  agentBrowserSkills = [ "agent-browser" ];
+  # The skills agent-desktop's npm postinstall offers on macOS.
+  agentDesktopSkills = [ "agent-desktop" "agent-desktop-macos" ];
 
   # Activation starts with an empty PATH. These steps call tools the user installed outside
   # Nix (Rex, fnm's Node, curl installers), so they search the usual places for them.
@@ -68,7 +72,10 @@ in
       home.file = lib.mkMerge [
         (packageFiles "rules")
         (skillsFrom inputs.emil-skills emilSkills)
+        # Their CLIs exist only on the Mac. fleet installs agent-browser and agent-desktop.
         (lib.mkIf isDarwin (skillsFrom inputs.agent-device agentDeviceSkills))
+        (lib.mkIf isDarwin (skillsFrom inputs.agent-browser agentBrowserSkills))
+        (lib.mkIf isDarwin (skillsFrom inputs.agent-desktop agentDesktopSkills))
       ];
 
       # The CLI behind the agent-device skills, under fnm's default Node. Skipped when it is

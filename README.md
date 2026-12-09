@@ -35,8 +35,11 @@ the [fleet](https://github.com/mikitahimpel/fleet) flake imports and pins in its
   host). `agent-box.command.enable` (on by default) links `agent-box` to
   `setup.sh`. Activation does what the post-install scripts did: the `agent-device` npm
   CLI, `rex skill setup`, and the agent-history installer, each only when missing.
-- Other people's skills are flake inputs (`emil-skills`, `agent-device`), so
-  `nix flake update` moves them like any other pin.
+- Other people's skills are flake inputs (`emil-skills`, `agent-device`, `agent-browser`,
+  `agent-desktop`), so `nix flake update` moves them like any other pin. The last three are
+  linked on the Mac only. `agent-browser` and `agent-desktop` are pinned to the release tag
+  of the CLI that fleet installs (nixpkgs and npm), so move the tag in `flake.nix` when the
+  CLI moves.
 
 `pp`, the Proton SSH agent, `pass-cli` on the Mac, the Proton Pass token and the machine key
 on GitHub belong to the [pp](https://github.com/mikitahimpel/pp) flake, which fleet also
