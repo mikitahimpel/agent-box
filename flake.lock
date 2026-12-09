@@ -1,0 +1,27 @@
+{
+  "nodes": {
+    "emil-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796823107,
+        "narHash": "sha256-Qf4vaqVOZ77pkBPkHkoSU7cqgsU2BPHAVr4fNLeBYqA=",
+        "owner": "emilkowalski",
+        "repo": "skills",
+        "rev": "1251a9da920a3bb161f5210fa812c0d5e3405712",
+        "type": "github"
+      },
+      "original": {
+        "owner": "emilkowalski",
+        "repo": "skills",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "emil-skills": "emil-skills"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

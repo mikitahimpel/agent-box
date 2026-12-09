@@ -19,7 +19,7 @@ Windows host: games · Agents off/on · WSL keepalive + hang watchdog · Wi-Fi w
 |---|---|---|
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Safe to rerun. Installs itself as the `agent-box` command. |
 | `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks. |
-| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, other people's skills (pinned flake inputs), and on the Mac the agent tools (`agent-device`, `agent-browser`, `agent-desktop`) with their skills |
+| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
 | `setup/` | every machine | The network allowlist for autonomous mode; `setup.sh install` itself runs by hand (`agent-box install`) |
@@ -34,20 +34,11 @@ the [fleet](https://github.com/mikitahimpel/fleet) flake imports and pins in its
   `host.enable` link each package's `home/` into `~` file by file (Mac: rules rex, pc: rules
   host). `agent-box.command.enable` (on by default) links `agent-box` to
   `setup.sh`. Activation does what the post-install scripts did: `rex skill setup` and the
-  agent-history installer, each only when missing, and on the Mac the agent tools (below).
+  agent-history installer, each only when missing.
 - Other people's skills are flake inputs (`emil-skills`), so `nix flake update` moves them
   like any other pin.
-- The agent tools (`agent-device`, `agent-browser`, `agent-desktop`, Mac only) are a CLI from
-  npm plus skills from the same release on GitHub, listed in `agentTools` in
-  `nix/home.nix`. `agent-box-tools` (`nix/agent-box-tools.sh`) installs each one at its
-  newest release into `~/.local/share/agent-box/tools/<tool>/<version>` and checks that the
-  CLI reports that version and every `SKILL.md` is there. Only then does it point
-  `<tool>/current` at it, and `~/.local/bin/<cli>` and `~/.claude/skills/<skill>` lead
-  through `current`. So a CLI and its skills always come from the same release, and a
-  failed update (offline, a release without its tag) keeps the previous pair. It runs on
-  each switch and daily at 9:00 (launchd, log in `~/Library/Logs/agent-box-tools.log`); run
-  `agent-box-tools` to update now. It also removes a global npm install of the same CLI,
-  which would come first on PATH.
+- The agent tools (`agent-device`, `agent-browser`, `agent-desktop`) and their skills are
+  not here: fleet installs each as one Nix package, CLI and skills at the same version.
 
 `pp`, the Proton SSH agent, `pass-cli` on the Mac, the Proton Pass token and the machine key
 on GitHub belong to the [pp](https://github.com/mikitahimpel/pp) flake, which fleet also
@@ -118,7 +109,7 @@ Pass options through the one-liner with `bash -s --`, e.g. `curl … | bash -s -
 | `install.sh`, `install.ps1` | everywhere / Windows | The one-line installers above |
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Installs itself as the `agent-box` command. |
 | `windows/setup.ps1` | Windows (admin PowerShell) | Power, Wi-Fi, WSL memory, Windows Tailscale and SSH, and the keepalive, watchdog, shutdown and snapshot tasks |
-| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, other people's skills (pinned flake inputs), and on the Mac the agent tools (`agent-device`, `agent-browser`, `agent-desktop`) with their skills |
+| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
 | `setup/` | every machine | The network allowlist for autonomous mode; `setup.sh install` itself runs by hand (`agent-box install`) |
