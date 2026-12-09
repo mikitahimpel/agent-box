@@ -413,7 +413,7 @@ install_config_saved() { mkdir -p "$(dirname "$CONFIG_FILE")" && config_body > "
 
 # `agent-box off` and `agent-box restart`. A WSL host can't power Windows off
 # itself, so it leaves a flag (~/.agent-box/shutdown or ~/.agent-box/restart) that
-# the Windows task "agent-box remote shutdown" polls every minute. Other Linux
+# the Windows task \fleet\remote shutdown (fleet's pc-win) polls every minute. Other Linux
 # hosts power off or reboot directly, which needs passwordless sudo.
 power_script() {  # off | restart
   local flag=shutdown unit=poweroff wsl_msg="Windows turns off" msg="Powering off."
@@ -898,7 +898,7 @@ install_runner_watchdog() {
     && sudo systemctl enable --now agent-box-runner-watchdog.timer
 }
 
-# `agent-box _busy`, asked by the Windows idle-sleep task every 10 minutes: prints
+# `agent-box _busy`, for a Windows idle-sleep task (none is installed now): prints
 # what keeps the host busy and succeeds, or fails when nothing does. Claude's CPU
 # time (its own plus its finished children's) is compared with the previous call,
 # so an agent waiting at its prompt doesn't count as working.
@@ -999,8 +999,8 @@ discover_hosts() {
   done
 }
 
-# A WSL host's Windows side, '<host>-win' (windows/setup.ps1), is how you get in
-# when WSL is down. Its user is the Windows one, which windows/setup.ps1 writes to
+# A WSL host's Windows side, '<host>-win' (install.ps1), is how you get in
+# when WSL is down. Its user is the Windows one, which install.ps1 writes to
 # ~/.config/agent-box/windows inside WSL. Saved as AGENT_WIN_HOSTS (user@name) so
 # the SSH config keeps it while WSL is down.
 win_entry_from_host() {
@@ -1106,15 +1106,15 @@ check_rex_host() {
 }
 install_rex_host() { rex hosts add "$CUR_HOST" "$(rex_endpoint_of "$CUR_HOST")" >/dev/null; }
 
-# The Windows tasks that keep WSL up (windows/setup.ps1). A task whose saved
-# password no longer works (password changed, PC renamed) never starts and says
-# nothing, so each must have started in the last 15 minutes. Prints one line per
-# problem, then "checked".
+# The Windows tasks that keep WSL up, in Task Scheduler's \fleet\ folder (the pc-win
+# configuration in the fleet repo). A task whose saved password no longer works
+# (password changed, PC renamed) never starts and says nothing, so each must have
+# started in the last 15 minutes. Prints one line per problem, then "checked".
 WIN_TASKS_PS='
 $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
 $settled = ((Get-Date) - $boot).TotalMinutes -gt 15
-foreach ($n in "agent-box WSL keepalive", "agent-box WSL watchdog", "agent-box remote shutdown", "agent-box net watchdog") {
-    $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue
+foreach ($n in "WSL keepalive", "WSL watchdog", "remote shutdown", "net watchdog") {
+    $t = Get-ScheduledTask -TaskPath "\fleet\" -TaskName $n -ErrorAction SilentlyContinue
     if (-not $t) { "missing: $n"; continue }
     if ($t.State -eq "Disabled") { "disabled: $n"; continue }
     $last = ($t | Get-ScheduledTaskInfo).LastRunTime
@@ -1141,9 +1141,9 @@ check_win_tasks() {
   [ -z "$WIN_PROBLEMS" ]
 }
 install_win_tasks() {
-  info "on $CUR_WIN, in an administrator PowerShell, rerun the Windows install (it asks"
-  info "for your Windows password and registers the tasks again):"
-  info "  irm https://raw.githubusercontent.com/mikitahimpel/agent-box/main/install.ps1 | iex"
+  info "these tasks come from fleet (README, 'pc-win'): 'fleet pc-win apply' on the Mac, then"
+  info "for the ones that run as you before logon (it asks for your Windows password):"
+  info "  ssh -t $CUR_WIN powershell -ExecutionPolicy Bypass -File 'C:\\ProgramData\\fleet\\pc-win\\register-password-tasks.ps1'"
   return 1
 }
 show_win_problems() { printf '%s\n' "$WIN_PROBLEMS" | while IFS= read -r l; do [ -z "$l" ] || info "$l"; done; }
