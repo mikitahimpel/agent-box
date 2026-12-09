@@ -1,9 +1,8 @@
--- Agent tools that Rex doesn't have itself: agent history and token usage.
+-- Agent tools that Rex doesn't have itself: agent history.
 -- Tasks, attention and floating panes are Rex's own (see the rex rule).
 -- init.lua loads every file in conf.d.
 
 local shell = "com.superlogical.terminal.shell"
-local bin = os.getenv("HOME") .. "/.local/bin/"
 
 -- Opens COMMAND in a floating layer over the current window. The layer
 -- closes when the command exits.
@@ -28,18 +27,5 @@ rex.action{
   end,
 }
 
-rex.action{
-  name = "tokens_dashboard",
-  title = "Agent Token Usage",
-  description = "Token usage dashboard, opened on the focused agent",
-  category = "Agents",
-  args = { pane = "string?" },
-  run = function(ctx, args)
-    overlay({ "env", "AGENT_TOKENS_PANE=" .. (args.pane or ctx.block_id or ""),
-      bin .. "agent-tokens" })
-  end,
-}
-
--- Shortcuts set in the app with Change Shortcut… take precedence over these.
+-- Shortcuts set in the app with Change Shortcut… take precedence over this one.
 rex.bind("shift+cmd+h", "agent_history")
-rex.bind("shift+cmd+u", "tokens_dashboard")

@@ -34,7 +34,7 @@ the [fleet](https://github.com/mikitahimpel/fleet) flake imports and pins in its
   `host.enable` link each package's `home/` into `~` file by file (Mac: rules rex, pc: rules
   host). `agent-box.command.enable` (on by default) links `agent-box` to
   `setup.sh`. Activation does what the post-install scripts did: the `agent-device` npm
-  CLI, `rex skill setup`, and the herdr and agent-history installers, each only when missing.
+  CLI, `rex skill setup`, and the agent-history installer, each only when missing.
 - Other people's skills are flake inputs (`emil-skills`, `agent-device`), so
   `nix flake update` moves them like any other pin.
 
@@ -240,14 +240,13 @@ The layout: a session per project, a tab per task, and extra panes in a task's t
 
 Everything else is Rex's own. Claude Code reports its state to Rex (Program Status Protocol), so tabs show a spinner while an agent works and **Activity** (`cmd+.`) lists the agents that are working, blocked or done. **Go to Anything** (`cmd+p`) finds an agent, **Float Pane** (`alt+cmd+enter`) and **Minimize Floating Window** (`alt+cmd+m`) handle helper panes, and Session Restore resumes Claude after a restart.
 
-The `rex` package adds what Rex doesn't have, in `~/.config/rex/conf.d/agents.lua` (loaded by fleet's `init.lua`; its tools are installed on activation when missing):
+The `rex` package adds what Rex doesn't have, in `~/.config/rex/conf.d/agents.lua` (loaded by fleet's `init.lua`; `agent-history` is installed on activation when missing):
 
 | Key | Does |
 |---|---|
 | `shift+cmd+h` | Search agent history (`agent-history-rex`, else `agent-history browse`) |
-| `shift+cmd+u` | Token usage dashboard for the focused agent (`agent-tokens`) |
 
-Both are also in the command palette under **Agents**. A shortcut recorded in the app with **Change Shortcut…** overrides these. Inside the Herdr app, `herdr-placement` (in the herdr-setup repo) applies instead.
+It is also in the command palette under **Agents**. A shortcut recorded in the app with **Change Shortcut…** overrides it.
 
 Turn on **Remote Control** in Rex's settings (Rex Server) so a history resume can switch the app to the resumed session. Keys work without it.
 

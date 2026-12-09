@@ -102,8 +102,8 @@ in
     (lib.mkIf cfg.rex.enable {
       home.file = packageFiles "rex";
 
-      # The tools the Rex keys open: herdr (for its agent-tokens plugin) and agent-history.
-      # They update themselves, so each is installed only when missing.
+      # The tool the Rex history key opens: agent-history.
+      # It updates itself, so it is installed only when missing.
       home.activation.agentBoxRexTools = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         # A subshell, so this PATH doesn't leak into home-manager's later steps.
         (
@@ -114,13 +114,8 @@ in
               curl -fsSL "$2" | sh || echo "agent-box: installing $1 failed"
             fi
           }
-          install_unless_present herdr https://herdr.dev/install.sh
           install_unless_present agent-history \
             https://raw.githubusercontent.com/mikitahimpel/wayback/main/install.sh
-          if ! command -v agent-tokens >/dev/null && command -v herdr >/dev/null; then
-            herdr plugin install mikitahimpel/herdr-agent-tokens \
-              || echo "agent-box: herdr plugin install agent-tokens failed"
-          fi
         )
       '';
     })
