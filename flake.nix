@@ -7,10 +7,6 @@
       url = "github:emilkowalski/skills";
       flake = false;
     };
-    agent-device = {
-      url = "github:callstack/agent-device";
-      flake = false;
-    };
   };
 
   outputs = inputs@{ self, ... }: {
