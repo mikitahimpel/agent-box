@@ -26,3 +26,5 @@ Add a line each time the user corrects a design: in a worktree of agent-box,
   gradients), never a glyph, letter or figurative stand-in. Keep its action off the centre.
 - A horizontal carousel scrolls across the whole screen: cards rest on the content column but slide
   to the real screen edge, never clipped by an invisible inner boundary.
+- Menu bar and app icons for a state use SF Symbols (on Awake, `cup.and.saucer` /
+  `cup.and.heat.waves`), not a hand-drawn template mark, and the same symbol everywhere it appears.
