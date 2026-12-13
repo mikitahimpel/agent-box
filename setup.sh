@@ -145,14 +145,10 @@ block_matches() {
 
 # ---------------------------------------------------------------- packages
 
-# Files (rules, skills, Rex scripts) come from this repo's home-manager module, and pp from
-# the pp flake's; the fleet flake turns them on per machine. This script keeps only the
-# machine state. An older pp, from before it had its own repo, has no pp-setup.
-check_pp() { [ -x "$BIN_DIR/pp" ] && [ -x "$BIN_DIR/pp-setup" ]; }
-install_pp() {
-  info "pp comes from the pp flake: switch to the fleet flake (home-manager)"
-  return 1
-}
+# Files (rules, skills, Rex scripts) come from this repo's home-manager module, and pp and
+# pass-cli from the pp flake's; the fleet flake turns them on per machine. This script keeps
+# only the machine state. An older pp, from before it had its own repo, has no pp-setup.
+have_pp() { [ -x "$BIN_DIR/pp" ] && [ -x "$BIN_DIR/pp-setup" ]; }
 
 # ---------------------------------------------------------------- platform
 
@@ -267,16 +263,6 @@ install_claude_login_path() {
 # hc (herdr-core) on a host is installed by the client: agent-box there runs
 # 'hc machine add --install', as does adding the machine in the Herdr app.
 hc_installed() { have herdr-core || [ -x "$BIN_DIR/herdr-core" ]; }
-
-check_pass_cli() { have pass-cli; }
-# On macOS pass-cli comes from Proton's Homebrew tap through the pp flake's darwin module.
-install_pass_cli() {
-  if [ "$PLATFORM" = mac ]; then
-    info "pass-cli comes from the pp flake's darwin module: switch to the fleet flake"
-    return 1
-  fi
-  curl -fsSL https://proton.me/download/pass-cli/install.sh | bash
-}
 
 # pp's own steps: the Proton Pass token, pp's login, the Proton SSH agent, and the machine
 # key on GitHub for SSH and commit signing. pp setup prints them like the steps here; this
@@ -1334,19 +1320,18 @@ if [ "$ROLE" = host ] && [ "$SYSTEMD" = 1 ]; then
   fi
 fi
 
-section "Secrets (Proton Pass)"
-step "pass-cli"                           check_pass_cli            install_pass_cli
-step "pp (pp flake)"                      check_pp                  install_pp
-
 section "GitHub"
 step "GitHub CLI (gh)"                    check_gh                  install_gh
 if have gh; then
   step "gh logged in to GitHub"           check_gh_auth             install_gh_auth
 fi
 # After gh's login: pp setup puts the machine key on GitHub. Until git over SSH works (a new
-# machine, before the fleet flake brings pp and its agent), gh keeps cloning over HTTPS.
-if have pass-cli && check_pp; then
+# machine, before the fleet flake brings pp, pass-cli and the agent), gh keeps cloning over
+# HTTPS.
+if have pass-cli && have_pp; then
   run_pp_setup
+else
+  info "pp and pass-cli come from the pp flake: switch to the fleet flake, then rerun"
 fi
 if have gh && check_github_ssh; then
   step "gh uses SSH for git"              check_gh_protocol         install_gh_protocol
