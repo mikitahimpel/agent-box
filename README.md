@@ -39,8 +39,9 @@ the [fleet](https://github.com/mikitahimpel/fleet) flake imports and pins in its
 - The agent tools (`agent-device`, `agent-browser`, `agent-desktop`) and their skills are
   not here: fleet installs each as one Nix package, CLI and skills at the same version.
 
-`pp`, the Proton SSH agent, `pass-cli` on the Mac, the Proton Pass token and the machine key
-on GitHub belong to the [pp](https://github.com/mikitahimpel/pp) flake, which fleet also
+`pp` (and `pp admin`), the Proton SSH agent, `pass-cli`, the agent rules about Proton Pass
+(`secrets.md`, `admin-session.md`), the Proton Pass token and the machine key on GitHub belong
+to the [pp](https://github.com/mikitahimpel/pp) flake, which fleet also
 takes as an input.
 
 `setup.sh install` keeps only machine state: Tailscale, hosts, the GitHub login, and on hosts
@@ -197,8 +198,8 @@ Agents come back with **Agents on**, or by themselves the next time the PC is tu
 - a watchdog for those runners: every minute, the steps of a pull-request job older than 30 minutes are stopped, so the job fails instead of holding a runner for hours. Deploys and manual runs are never stopped (`journalctl -t agent-box-runner-watchdog`).
 - Claude Code and the sandbox dependencies (`bubblewrap`, `socat`)
 - GitHub: `gh`, git over SSH, and your git name and email
-- Proton Pass CLI, then `pp setup`: this machine's Proton Pass token (asked once) and its key
-  on GitHub
+- `pp setup`, once fleet has brought pp and pass-cli: this machine's Proton Pass token (asked
+  once) and its key on GitHub
 - the rules, skills and `artifact-dir` come from the `rules` and `host` packages, which the
   fleet flake links through this repo's home-manager module; `pp` and the always-on Proton SSH
   agent (ssh uses the key in this machine's vault, `Machine <name>`, so the host keeps no
@@ -316,7 +317,7 @@ terminals and SSH logins would fight over the one session (`file is not a databa
 agent-box sets `PROTON_PASS_KEY_PROVIDER=fs` in the login profile (pp sets it too), so
 pass-cli keeps the key in a file instead. macOS keeps the Keychain.
 
-Agents use it like this (the secrets rule in `~/.claude/rules/` tells them to):
+Agents use it like this (pp's `secrets.md` rule in `~/.claude/rules/` tells them to):
 ```bash
 # .env
 API_KEY=pass://Agents/<item>/<field>
