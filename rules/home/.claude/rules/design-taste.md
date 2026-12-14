@@ -26,3 +26,7 @@ Add a line each time the user corrects a design: in a worktree of agent-box,
   gradients), never a glyph, letter or figurative stand-in. Keep its action off the centre.
 - A horizontal carousel scrolls across the whole screen: cards rest on the content column but slide
   to the real screen edge, never clipped by an invisible inner boundary.
+- Keep a native app's text in the system font (SF): a serif "editorial" pass (New York) read worse
+  to the user.
+- Motion and touch are welcome when they come from the product's own shape (on SeeLater, the
+  logo's turned steps): the user wants an app that is fun to tap around in.
