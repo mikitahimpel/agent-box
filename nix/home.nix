@@ -54,7 +54,7 @@ let
 in
 {
   options.agent-box = {
-    rules.enable = lib.mkEnableOption "rules and skills for agents, and artifact-dir";
+    rules.enable = lib.mkEnableOption "rules and skills for agents, artifact-dir and ab-helium";
     rex.enable = lib.mkEnableOption "agent history and token usage keys in Rex (macOS)";
     host.enable = lib.mkEnableOption "the rules for a host that runs agents";
     command.enable = lib.mkEnableOption "the agent-box command (setup.sh)" // {
