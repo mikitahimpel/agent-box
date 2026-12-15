@@ -18,7 +18,7 @@ Windows host: games · Agents off/on · WSL keepalive + hang watchdog · Wi-Fi w
 | File | Runs on | Does |
 |---|---|---|
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Safe to rerun. Installs itself as the `agent-box` command. |
-| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, `ab-helium`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) |
+| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
 | `setup/` | every machine | The network allowlist for autonomous mode; `setup.sh install` itself runs by hand (`agent-box install`) |
@@ -111,7 +111,7 @@ Pass options through the one-liner with `bash -s --`, e.g. `curl … | bash -s -
 |---|---|---|
 | `install.sh`, `install.ps1` | everywhere / Windows | The one-line installers above |
 | `setup.sh` | WSL, Linux, macOS | Checks the setup and fixes whatever is missing. Installs itself as the `agent-box` command. |
-| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, `ab-helium`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) |
+| `rules/` | every machine | Package: rules for agents (`~/.claude/rules/`), `artifact-dir`, the manual `agent-orchestrator` skill, and other people's skills (pinned flake inputs) |
 | `rex/` | macOS with [Rex](https://www.superlogical.com/rex) | Package: agent history and token usage in Rex (`conf.d/agents.lua`). See [Rex on the Mac](#rex-on-the-mac). |
 | `host/` | hosts | Package: the dev-server rule |
 | `setup/` | every machine | The network allowlist for autonomous mode; `setup.sh install` itself runs by hand (`agent-box install`) |
