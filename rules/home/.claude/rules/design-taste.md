@@ -32,3 +32,5 @@ Add a line each time the user corrects a design: in a worktree of agent-box,
   down to reveal), not as a permanent input.
 - Never let a system download prompt (e.g. iOS Translation language packs) appear during normal
   use; check availability first and offer downloads only from an explicit setting.
+- Sheets, menus and dialogs use the system presentation and its own dimming; never draw a custom
+  dark overlay behind a modal.
