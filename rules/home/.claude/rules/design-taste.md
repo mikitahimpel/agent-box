@@ -26,3 +26,6 @@ Add a line each time the user corrects a design: in a worktree of agent-box,
   gradients), never a glyph, letter or figurative stand-in. Keep its action off the centre.
 - A horizontal carousel scrolls across the whole screen: cards rest on the content column but slide
   to the real screen edge, never clipped by an invisible inner boundary.
+- Screens keep their final layout while data loads: cached data first, else redacted placeholders
+  of the real size; nothing pops in or shifts. Every destructive or state-changing tap (done,
+  archive, delete) offers Undo right there.
