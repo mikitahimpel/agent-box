@@ -34,3 +34,5 @@ Add a line each time the user corrects a design: in a worktree of agent-box,
   use; check availability first and offer downloads only from an explicit setting.
 - Sheets, menus and dialogs use the system presentation and its own dimming; never draw a custom
   dark overlay behind a modal.
+- Store screenshots sell with the product's own character (Memoxia: the mascot) and benefit
+  headlines in plain words, not feature names on a flat colour field with a lifted UI element.
