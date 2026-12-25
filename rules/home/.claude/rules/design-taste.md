@@ -24,8 +24,10 @@ In a worktree of agent-box, `rules/home/.claude/rules/design-taste.md`, through 
 - Give taps that choose, commit, succeed or fail a haptic.
 - Walk every new screen on a device or Simulator before it ships to the user.
 - Content that is often missing (an item without a picture) gets a finished, permanent look, not a
-  "missing" icon that reads as temporary: an abstract cover in the product's palette, never a
-  glyph, letter or figurative stand-in. Keep its action off the centre.
+  "missing" icon that reads as temporary, and never a glyph, letter or figurative stand-in. Where
+  the picture would be large (a feed or detail card), lay the item out without it, text first;
+  don't fill the space with a decorative gradient. A small slot in a grid may take an abstract
+  cover in the product's palette. Keep its action off the centre.
 - A horizontal carousel scrolls across the whole screen: cards rest on the content column but slide
   to the real screen edge, never clipped by an invisible inner boundary.
 - Search appears when the user asks for it (native search in the navigation bar, pull down to
