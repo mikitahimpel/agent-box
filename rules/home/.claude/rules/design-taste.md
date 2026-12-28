@@ -23,6 +23,10 @@ In a worktree of agent-box, `rules/home/.claude/rules/design-taste.md`, through 
 - A feature's entry card carries a picture or icon of its own, never just text and a button.
 - Give taps that choose, commit, succeed or fail a haptic.
 - Walk every new screen on a device or Simulator before it ships to the user.
+- Loading, error, empty and offline states come from one shared set of components with a level
+  for each place: whole screen, section or card, end of a list, inline. A state sits inside the
+  surface its content would fill (a card in a feed of cards), says what happened in plain words
+  and offers its action as a real control; never bare text and a small button on the background.
 - Content that is often missing (an item without a picture) gets a finished, permanent look, not a
   "missing" icon that reads as temporary, and never a glyph, letter or figurative stand-in. Where
   the picture would be large (a feed or detail card), lay the item out without it, text first;
