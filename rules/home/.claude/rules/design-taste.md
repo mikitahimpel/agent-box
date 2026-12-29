@@ -23,6 +23,9 @@ In a worktree of agent-box, `rules/home/.claude/rules/design-taste.md`, through 
 - A feature's entry card carries a picture or icon of its own, never just text and a button.
 - Give taps that choose, commit, succeed or fail a haptic.
 - Walk every new screen on a device or Simulator before it ships to the user.
+- Content scrolls under a title or status bar through a progressive blur with a light veil of the
+  page colour that grows toward the top edge, as in Apple Photos; never an opaque bar with a hard
+  line, and never title text over content.
 - Content that is often missing (an item without a picture) gets a finished, permanent look, not a
   "missing" icon that reads as temporary, and never a glyph, letter or figurative stand-in. Where
   the picture would be large (a feed or detail card), lay the item out without it, text first;
