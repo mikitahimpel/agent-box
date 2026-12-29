@@ -5,6 +5,8 @@ In a worktree of agent-box, `rules/home/.claude/rules/design-taste.md`, through 
 - No AI/SaaS palette: no purple or violet gradients, no cyan→navy→purple mesh.
 - No orange→amber gradients, gradient text, glowing borders or a "wallpaper" glow behind mockups
   either. They read as AI slop. Use flat colour, real texture and the product's own shapes.
+- No numbered "01 / 02 / 03" step lists in mono with an accent bar beside the active step and the
+  others dimmed. Show the steps with the product itself acting them out, captioned in plain text.
 - Offer calm directions first: monochrome, one hue, warm or off-white.
 - Native apps use the platform's system font, controls and presentation unless the user asks
   otherwise. Sheets, menus and dialogs keep the system dimming, never a custom dark overlay.
